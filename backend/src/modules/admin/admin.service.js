@@ -8,7 +8,12 @@ import Job from '../../models/Job.js';
 import JobApplication from '../../models/JobApplication.js';
 import Settings from '../../models/Settings.js';
 import Student from '../../models/Student.js';
-import { isEmailConfigured, sendPaymentVerified } from '../../services/email.service.js';
+import {
+  isEmailConfigured,
+  sendOfferLetterEmail,
+  sendPaymentVerified,
+} from '../../services/email.service.js';
+import { computeOfferDates, generateOfferLetterPdf } from '../../../utils/generateOfferLetter.js';
 import Submission from '../assignments/submission.model.js';
 import Task from '../assignments/task.model.js';
 import RecoveryOtp from '../auth/recoveryOtp.model.js';
@@ -133,14 +138,24 @@ export const reviewEnrollmentPayment = async (enrollmentId, payload, adminUser) 
     );
   }
 
-  const enrollment = await Enrollment.findById(enrollmentId);
+  let enrollment = await Enrollment.findById(enrollmentId);
   if (!enrollment) {
     throw createHttpError(404, 'Enrollment not found.');
+  }
+
+  if (typeof enrollment.populate === 'function') {
+    await enrollment.populate([
+      { path: 'internship', select: 'title domain duration durationWeeks' },
+      { path: 'user', select: 'name email' },
+    ]);
   }
 
   enrollment.paymentStatus = nextPaymentStatus;
   enrollment.verifiedBy = adminUser._id;
   enrollment.verifiedAt = new Date();
+  let offerPdfBuffer = null;
+  let shouldSendOfferEmail = false;
+
   if (nextPaymentStatus === 'verified') {
     if (enrollment.status === 'pending') {
       enrollment.status = enrollment.itemType === 'internship' ? 'enrolled' : 'confirmed';
@@ -152,6 +167,57 @@ export const reviewEnrollmentPayment = async (enrollmentId, payload, adminUser) 
       enrollment.serviceDelivered = true;
       enrollment.deliveryStatus = 'delivered';
       enrollment.deliveredAt = new Date();
+    } else if (enrollment.itemType === 'internship') {
+      if (!enrollment.offerRefId) {
+        const year = new Date().getFullYear();
+        let seq = 1;
+        try {
+          const existingCount = await Enrollment.countDocuments({
+            offerRefId: new RegExp(`^NX/OFR/${year}/`),
+          });
+          seq = existingCount + 1;
+        } catch {
+          seq = Math.floor(1000 + Math.random() * 9000);
+        }
+        enrollment.offerRefId = `NX/OFR/${year}/${String(seq).padStart(4, '0')}`;
+      }
+      const verificationDate = enrollment.verifiedAt || new Date();
+      if (!enrollment.offerLetterIssuedAt) {
+        enrollment.offerLetterIssuedAt = verificationDate;
+      }
+      if (!enrollment.offerIssueDate) {
+        enrollment.offerIssueDate = verificationDate;
+      }
+      const dates = computeOfferDates({
+        verifiedAt: verificationDate,
+        issuedAt: enrollment.offerLetterIssuedAt,
+        issueDate: enrollment.offerIssueDate,
+        startDate: enrollment.offerStartDate,
+        endDate: enrollment.offerEndDate,
+        durationWeeks: enrollment.internship?.durationWeeks,
+        durationText: enrollment.internship?.duration,
+      });
+      if (!enrollment.offerStartDate) {
+        enrollment.offerStartDate = dates.startDateObj;
+      }
+      if (!enrollment.offerEndDate) {
+        enrollment.offerEndDate = dates.endDateObj;
+      }
+      if (!enrollment.offerLetterSentAt) {
+        const studentName = enrollment.certificateName || enrollment.fullName || enrollment.user?.name;
+        const internshipTitle = enrollment.internship?.title || enrollment.itemTitle;
+        offerPdfBuffer = await generateOfferLetterPdf({
+          studentName,
+          internshipTitle,
+          offerRefId: enrollment.offerRefId,
+          issueDate: dates.issueDate,
+          startDate: dates.startDate,
+          endDate: dates.endDate,
+          duration: dates.duration,
+        });
+        enrollment.offerLetterSentAt = new Date();
+        shouldSendOfferEmail = true;
+      }
     }
   } else if (nextPaymentStatus === 'rejected' && enrollment.itemType === 'product') {
     enrollment.serviceDelivered = false;
@@ -171,6 +237,16 @@ export const reviewEnrollmentPayment = async (enrollmentId, payload, adminUser) 
       utrNumber: enrollment.utrNumber,
       enrollmentId: enrollment._id.toString(),
     }).catch(() => {});
+
+    if (shouldSendOfferEmail && offerPdfBuffer) {
+      sendOfferLetterEmail({
+        to: enrollment.email,
+        studentName: enrollment.certificateName || enrollment.fullName || enrollment.user?.name,
+        internshipTitle: enrollment.internship?.title || enrollment.itemTitle,
+        offerRefId: enrollment.offerRefId,
+        pdfBuffer: offerPdfBuffer,
+      }).catch(() => {});
+    }
   }
 
   return enrollment;

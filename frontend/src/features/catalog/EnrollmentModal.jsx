@@ -74,6 +74,14 @@ function StepIndicator({ step }) {
   )
 }
 
+const toTitleCase = (value) =>
+  String(value || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ')
+
 function EnrollmentModal({ item, itemType, onClose }) {
   const { user, isAdmin, isEmployee } = useAuth()
   const { settings } = useSite()
@@ -84,9 +92,10 @@ function EnrollmentModal({ item, itemType, onClose }) {
     'Scan the QR code or pay via UPI, then submit your 12-digit UTR / Transaction ID for verification.'
   const isInternship = itemType === 'internship'
   const priceValue = isInternship ? item?.fee : item?.price
+  const isFreeInternship = isInternship && (Boolean(item?.isFree) || Number(priceValue) === 0)
 
   const [step, setStep] = useState('details') // 'details' | 'payment' | 'done'
-  const [fullName, setFullName] = useState(user?.name || '')
+  const [fullName, setFullName] = useState(() => toTitleCase(user?.name || ''))
   const [email, setEmail] = useState(user?.email || '')
   const [phone, setPhone] = useState('')
   const [portfolioUrl, setPortfolioUrl] = useState('')
@@ -164,15 +173,16 @@ function EnrollmentModal({ item, itemType, onClose }) {
     e.preventDefault()
     setError('')
 
-    const trimmedName = fullName.trim()
+    const formattedName = toTitleCase(fullName)
     const trimmedEmail = email.trim()
     const trimmedPhone = phone.trim()
     const trimmedUrl = portfolioUrl.trim()
 
-    if (!trimmedName || trimmedName.length < 2) {
-      setError('Please enter your exact full name for the certificate.')
+    if (!formattedName || formattedName.length < 2) {
+      setError('Please enter your exact full name (at least 2 characters) for your documents.')
       return
     }
+    setFullName(formattedName)
     if (!trimmedEmail || !/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
       setError('Please enter a valid email address.')
       return
@@ -196,7 +206,8 @@ function EnrollmentModal({ item, itemType, onClose }) {
     setSubmitting(true)
     try {
       const { data } = await api.post(ENDPOINTS.enrollments.create, {
-        fullName: trimmedName,
+        fullName: formattedName,
+        certificateName: formattedName,
         email: trimmedEmail,
         phone: trimmedPhone,
         portfolioUrl: trimmedUrl,
@@ -204,9 +215,11 @@ function EnrollmentModal({ item, itemType, onClose }) {
         itemId: item._id,
       })
       setEnrollment(data.enrollment)
-      setStep(data.enrollment.amount > 0 ? 'payment' : 'done')
-      if (data.enrollment.amount <= 0) {
-        toast.success('After payment verification, we will send you the offer letter.')
+      const isFreeDone =
+        data.enrollment.paymentStatus === 'verified' || Number(data.enrollment.amount) <= 0
+      setStep(isFreeDone ? 'done' : 'payment')
+      if (isFreeDone) {
+        toast.success('Enrolled successfully! Your Offer Letter has been emailed and tasks are unlocked.')
       }
     } catch (err) {
       setError(err.normalizedMessage || 'Could not complete registration. Please try again.')
@@ -279,9 +292,15 @@ function EnrollmentModal({ item, itemType, onClose }) {
               {step === 'details' && (
                 <p className="mt-1 text-sm text-slate-600">
                   Amount payable:{' '}
-                  <strong className="font-semibold text-slate-900">
-                    {formatINR(priceValue)}
-                  </strong>
+                  {isFreeInternship ? (
+                    <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                      FREE
+                    </span>
+                  ) : (
+                    <strong className="font-semibold text-slate-900">
+                      {formatINR(priceValue)}
+                    </strong>
+                  )}
                 </p>
               )}
             </div>
@@ -302,7 +321,7 @@ function EnrollmentModal({ item, itemType, onClose }) {
             </button>
           </div>
 
-          <StepIndicator step={step} />
+          {!isFreeInternship && <StepIndicator step={step} />}
         </div>
 
         {step === 'details' && (
@@ -344,25 +363,23 @@ function EnrollmentModal({ item, itemType, onClose }) {
 
             <div className="space-y-1.5">
               <label htmlFor="enroll-name" className="block text-sm font-medium text-slate-700">
-                Full Name (for Certificate) <span className="text-red-500">*</span>
+                Full Name (for Documents) <span className="text-red-500">*</span>
               </label>
               <input
                 id="enroll-name"
                 type="text"
                 required
-                readOnly={Boolean(user?.name)}
-                value={user?.name || fullName}
+                minLength={2}
+                value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g., Aarav Sharma"
-                className={`w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 ${
-                  user?.name ? 'cursor-not-allowed bg-slate-100 text-slate-600' : 'text-slate-900'
-                }`}
+                onBlur={() => setFullName((prev) => toTitleCase(prev))}
+                placeholder="e.g., Raju Kumar Kushwaha"
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
               />
-              {user?.name && (
-                <p className="text-[11px] text-slate-500">
-                  Locked to your registered profile name.
-                </p>
-              )}
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium leading-relaxed text-amber-900">
+                Important: Please enter your exact full name. This exact name will be printed on your
+                Internship Offer Letter and Completion Certificate and cannot be changed later.
+              </p>
             </div>
 
             <div className="space-y-1.5">
@@ -424,13 +441,19 @@ function EnrollmentModal({ item, itemType, onClose }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex-1 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                  isFreeInternship
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-indigo-600 hover:bg-indigo-700'
+                }`}
               >
                 {submitting
-                  ? 'Saving...'
-                  : priceValue > 0
-                    ? 'Continue to Payment'
-                    : 'Confirm Registration'}
+                  ? 'Enrolling...'
+                  : isFreeInternship
+                    ? 'Enroll Now (Free)'
+                    : priceValue > 0
+                      ? 'Continue to Payment'
+                      : 'Confirm Registration'}
               </button>
             </div>
           </form>
@@ -559,12 +582,16 @@ function EnrollmentModal({ item, itemType, onClose }) {
           <div className="space-y-5 p-6">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
               <p className="font-semibold">
-                {enrollment.utrNumber
-                  ? 'Thank you! Your UTR has been submitted for verification.'
-                  : 'Your registration has been recorded!'}
+                {enrollment.paymentStatus === 'verified' && (enrollment.paymentMethod === 'free' || Number(enrollment.amount) === 0)
+                  ? 'You are enrolled! Your Offer Letter has been sent to your email.'
+                  : enrollment.utrNumber
+                    ? 'Thank you! Your UTR has been submitted for verification.'
+                    : 'Your registration has been recorded!'}
               </p>
               <p className="mt-1 font-medium text-emerald-800">
-                After payment verification, we will send you the offer letter.
+                {enrollment.paymentStatus === 'verified' && (enrollment.paymentMethod === 'free' || Number(enrollment.amount) === 0)
+                  ? 'Your weekly tasks and Download Offer Letter button are now unlocked in your Student Dashboard.'
+                  : 'After payment verification, we will send you the offer letter.'}
               </p>
               <p className="mt-1 text-xs text-emerald-800">
                 Confirmation details will also be sent to <strong>{enrollment.email}</strong>.
@@ -582,11 +609,21 @@ function EnrollmentModal({ item, itemType, onClose }) {
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-slate-500">Certificate Name</dt>
-                <dd className="text-right font-semibold text-slate-900">{enrollment.fullName}</dd>
+                <dd className="text-right font-semibold text-slate-900">
+                  {enrollment.certificateName || enrollment.fullName}
+                </dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-slate-500">Amount</dt>
-                <dd className="font-semibold text-slate-900">{formatINR(enrollment.amount)}</dd>
+                <dd className="font-semibold text-slate-900">
+                  {enrollment.paymentMethod === 'free' || Number(enrollment.amount) === 0 ? (
+                    <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                      FREE
+                    </span>
+                  ) : (
+                    formatINR(enrollment.amount)
+                  )}
+                </dd>
               </div>
               {enrollment.utrNumber && (
                 <>
@@ -618,13 +655,32 @@ function EnrollmentModal({ item, itemType, onClose }) {
               .
             </p>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
-            >
-              Done
-            </button>
+            {enrollment.paymentStatus === 'verified' && isInternship ? (
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                >
+                  Close
+                </button>
+                <Link
+                  to={`/student/internships/${enrollment._id}`}
+                  onClick={onClose}
+                  className="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                >
+                  Open Internship Tasks →
+                </Link>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+              >
+                Done
+              </button>
+            )}
           </div>
         )}
       </div>

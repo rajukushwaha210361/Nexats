@@ -42,6 +42,10 @@ const internshipSchema = new mongoose.Schema(
       required: [true, 'Fee is required'],
       min: [0, 'Fee cannot be negative'],
     },
+    isFree: {
+      type: Boolean,
+      default: false,
+    },
     syllabus: {
       type: [String],
       default: [],

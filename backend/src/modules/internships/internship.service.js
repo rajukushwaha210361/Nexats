@@ -242,7 +242,13 @@ const resolveOrCreateCategory = async ({ categoryId, categoryName }) => {
 };
 
 export const createInternship = async (payload) => {
-  const { title, domain, duration, durationWeeks, fee, syllabus, isActive, categoryId, categoryName } = payload;
+  const { title, domain, duration, durationWeeks, fee, isFree, syllabus, isActive, categoryId, categoryName } = payload;
+
+  const resolvedIsFree = Boolean(isFree) || Number(fee) === 0;
+  const resolvedFee = resolvedIsFree ? 0 : Number(fee);
+  if (!resolvedIsFree && (!Number.isFinite(resolvedFee) || resolvedFee <= 0)) {
+    throw createHttpError(400, 'Fee must be greater than 0 for paid internships.');
+  }
 
   const resolvedCategory = await resolveOrCreateCategory({ categoryId, categoryName });
 
@@ -257,7 +263,8 @@ export const createInternship = async (payload) => {
     categorySlug: resolvedCategory ? resolvedCategory.slug : '',
     duration: resolvedDuration,
     durationWeeks: weeks,
-    fee,
+    fee: resolvedFee,
+    isFree: resolvedIsFree,
     syllabus: normalizeSyllabus(syllabus),
     ...(typeof isActive === 'boolean' ? { isActive } : {}),
   });
@@ -271,10 +278,25 @@ export const updateInternship = async (id, payload) => {
     throw createHttpError(404, 'Internship not found.');
   }
 
-  const allowedFields = ['title', 'domain', 'duration', 'fee', 'isActive'];
+  const allowedFields = ['title', 'domain', 'duration', 'fee', 'isFree', 'isActive'];
   for (const field of allowedFields) {
     if (payload[field] !== undefined) {
       internship[field] = payload[field];
+    }
+  }
+  if (payload.isFree !== undefined || payload.fee !== undefined) {
+    const nextIsFree =
+      payload.isFree !== undefined ? Boolean(payload.isFree) : Number(internship.fee) === 0;
+    if (nextIsFree) {
+      internship.isFree = true;
+      internship.fee = 0;
+    } else {
+      const nextFee = Number(internship.fee);
+      if (!Number.isFinite(nextFee) || nextFee <= 0) {
+        throw createHttpError(400, 'Fee must be greater than 0 for paid internships.');
+      }
+      internship.isFree = false;
+      internship.fee = nextFee;
     }
   }
   if (payload.durationWeeks !== undefined || payload.duration !== undefined) {

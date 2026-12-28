@@ -289,7 +289,13 @@ function InternshipsPage() {
                   <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     Program Fee
                   </span>
-                  <span className="text-2xl font-bold text-slate-900">{formatINR(item.fee)}</span>
+                  {item.isFree || Number(item.fee) === 0 ? (
+                    <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-sm font-extrabold tracking-wide text-emerald-800">
+                      FREE
+                    </span>
+                  ) : (
+                    <span className="text-2xl font-bold text-slate-900">{formatINR(item.fee)}</span>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -374,9 +380,13 @@ function InternshipsPage() {
                       <button
                         type="button"
                         onClick={() => handleOpenEnroll(item)}
-                        className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+                        className={`rounded-lg px-3 py-2 text-xs font-semibold text-white shadow-xs transition ${
+                          item.isFree || Number(item.fee) === 0
+                            ? 'bg-emerald-600 hover:bg-emerald-700'
+                            : 'bg-indigo-600 hover:bg-indigo-700'
+                        }`}
                       >
-                        Enroll Now
+                        {item.isFree || Number(item.fee) === 0 ? 'Enroll Now (Free)' : 'Enroll Now'}
                       </button>
                     </div>
                   )}

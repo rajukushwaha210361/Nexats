@@ -43,7 +43,6 @@ export const env = {
   corsOrigins: parseCorsOrigins(process.env.CLIENT_URL, process.env.CORS_ORIGIN, frontendUrl),
   frontendUrl,
   jwtSecret: process.env.JWT_SECRET || '',
-  googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
   captcha: {
     provider: (process.env.CAPTCHA_PROVIDER || 'local_math').trim().toLowerCase(),
     secretKey: (process.env.CAPTCHA_SECRET || '').trim(),

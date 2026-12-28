@@ -8,7 +8,6 @@ import {
   getCaptcha,
   getCsrf,
   getLoginActivity,
-  googleAuth,
   login,
   logout,
   me,
@@ -26,7 +25,6 @@ const router = Router();
 
 router.get('/csrf', getCsrf);
 router.get('/captcha', getCaptcha);
-router.post('/google', authRateLimiter, googleAuth);
 router.post('/register', authRateLimiter, validateRegister, register);
 router.post('/login', authRateLimiter, validateLogin, login);
 router.post('/logout', logout);

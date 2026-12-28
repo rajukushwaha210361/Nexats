@@ -350,6 +350,7 @@ export const sendCertificateIssued = async ({
   domain,
   certId,
   verifyUrl,
+  pdfBuffer = null,
 }) => {
   const resolvedVerifyUrl =
     verifyUrl || `${(env.frontendUrl || 'http://localhost:5173').replace(/\/+$/, '')}/verify/${encodeURIComponent(certId)}`;
@@ -390,7 +391,22 @@ export const sendCertificateIssued = async ({
     `,
   });
 
-  return sendEmail({ to, subject, text, html });
+  const safeCertFile = String(certId || 'Certificate').replace(/[^a-zA-Z0-9_-]+/g, '-');
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    attachments: pdfBuffer
+      ? [
+          {
+            filename: `Nexa-Certificate-${safeCertFile}.pdf`,
+            content: pdfBuffer,
+            contentType: 'application/pdf',
+          },
+        ]
+      : [],
+  });
 };
 
 export const sendVerificationOtp = async ({ to, fullName, otp, purpose = 'email change' }) => {
@@ -464,4 +480,62 @@ export const sendPasswordResetLink = async ({ to, fullName, resetUrl }) => {
     `,
   });
   return sendEmail({ to, subject, text, html });
+};
+
+
+export const sendOfferLetterEmail = async ({
+  to,
+  studentName,
+  internshipTitle,
+  offerRefId,
+  pdfBuffer,
+}) => {
+  const safeRef = String(offerRefId || 'NX-OFR').replace(/[^a-zA-Z0-9_-]+/g, '-');
+  const fileName = `Nexa-Offer-Letter-${safeRef}.pdf`;
+  const subject = `Internship Offer Letter (${offerRefId}) — ${internshipTitle} | ${BRAND_SHORT_NAME}`;
+  const text = [
+    `Hi ${studentName},`,
+    '',
+    `Congratulations! Your payment for "${internshipTitle}" has been verified.`,
+    `Your official Internship Offer Letter (Ref ID: ${offerRefId}) is attached to this email.`,
+    '',
+    'You can also download your Offer Letter and view your weekly tasks inside your Student Dashboard.',
+    '',
+    `— Team ${BRAND_NAME}`,
+  ].join('\n');
+
+  const html = wrapTemplate({
+    title: subject,
+    preheader: `Your ${BRAND_NAME} Internship Offer Letter (${offerRefId}) is attached.`,
+    bodyHtml: `
+      <h1 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Congratulations — Offer Letter Ready!</h1>
+      <p style="margin:0 0 14px;">Hi <strong>${escapeHtml(studentName)}</strong>,</p>
+      <p style="margin:0 0 16px;">
+        Your payment for <strong>${escapeHtml(internshipTitle)}</strong> has been verified. Please find your official <strong>Internship Offer Letter</strong> attached to this email.
+      </p>
+      <table width="100%" cellpadding="0" cellspacing="0" style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;">
+        <tr><td style="padding:4px 0;color:#065f46;">Offer Ref. ID</td><td align="right" style="padding:4px 0;font-family:monospace;font-weight:700;color:#064e3b;">${escapeHtml(offerRefId)}</td></tr>
+        <tr><td style="padding:4px 0;color:#065f46;">Program</td><td align="right" style="padding:4px 0;font-weight:600;color:#064e3b;">${escapeHtml(internshipTitle)}</td></tr>
+      </table>
+      <p style="margin:0;font-size:13px;color:#334155;">
+        You can now access your weekly tasks and submit your LinkedIn proof directly from your Student Dashboard.
+      </p>
+    `,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    attachments: pdfBuffer
+      ? [
+          {
+            filename: fileName,
+            content: pdfBuffer,
+            contentType: 'application/pdf',
+          },
+        ]
+      : [],
+  });
 };

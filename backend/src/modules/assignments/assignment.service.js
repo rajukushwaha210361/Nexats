@@ -644,6 +644,7 @@ export const submitFinalLinkedInProof = async (payload, user) => {
     enrollmentId,
     weeklyLinks = [],
     githubUrl = '',
+    offerLetterPostUrl = '',
     liveDemoUrl = '',
     notes = '',
   } = payload;
@@ -697,30 +698,72 @@ export const submitFinalLinkedInProof = async (payload, user) => {
     normalizedLinks.push({ weekNumber: w, linkedinUrl: url });
   }
 
+  const normalizeUrlKey = (rawUrl) => {
+    try {
+      const parsed = new URL(String(rawUrl || '').trim());
+      const cleanPath =
+        parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, '') : parsed.pathname;
+      return `${parsed.protocol.toLowerCase()}//${parsed.hostname.toLowerCase()}${cleanPath}${parsed.search}`;
+    } catch {
+      return String(rawUrl || '').trim().toLowerCase().replace(/\/+$/, '');
+    }
+  };
+
+  const isLinkedInOrShortUrl = (rawUrl) => {
+    try {
+      const parsed = new URL(String(rawUrl || '').trim());
+      if (!['http:', 'https:'].includes(parsed.protocol)) return false;
+      const host = parsed.hostname.toLowerCase();
+      return (
+        host === 'linkedin.com' ||
+        host.endsWith('.linkedin.com') ||
+        host === 'lnkd.in' ||
+        host.endsWith('.lnkd.in')
+      );
+    } catch {
+      return false;
+    }
+  };
+
+  const cleanOfferLetterPostUrl = String(offerLetterPostUrl || liveDemoUrl || '').trim();
+  if (!cleanOfferLetterPostUrl || !isLinkedInOrShortUrl(cleanOfferLetterPostUrl)) {
+    throw createHttpError(
+      400,
+      'Please enter a valid Offer Letter LinkedIn Post Link (e.g., https://www.linkedin.com/posts/... or https://lnkd.in/...).',
+    );
+  }
+
+  // Enforce unique link per task (Offer Letter link + all weekly links must be distinct)
+  const seenUrls = new Set([normalizeUrlKey(cleanOfferLetterPostUrl)]);
+  for (const item of normalizedLinks) {
+    const key = normalizeUrlKey(item.linkedinUrl);
+    if (seenUrls.has(key)) {
+      throw createHttpError(
+        400,
+        'You cannot use the same link for multiple tasks. Please submit a unique LinkedIn post link for this task.',
+      );
+    }
+    seenUrls.add(key);
+  }
+
   const cleanGithub = String(githubUrl || '').trim();
-  const cleanDemo = String(liveDemoUrl || '').trim();
-  if (!isValidHttpUrl(cleanGithub) || !isValidHttpUrl(cleanDemo)) {
-    throw createHttpError(400, 'Optional GitHub and Live Demo URLs must start with http:// or https://.');
+  if (!isValidHttpUrl(cleanGithub)) {
+    throw createHttpError(400, 'Optional GitHub URL must start with http:// or https://.');
   }
 
   const existing = await FinalSubmission.findOne({ enrollmentId: enrollment._id });
   if (existing) {
-    if (existing.status === 'pending_review') {
-      throw createHttpError(
-        409,
-        'Your final submission is already pending review and locked against duplicate submissions.',
-      );
-    }
     if (existing.status === 'approved') {
-      throw createHttpError(400, 'Your final submission is already approved.');
+      throw createHttpError(403, 'Your final submission is already approved and locked.');
     }
-    // Only allowed to resubmit when status === 'changes_requested'
+    // Editable until approved (both pending_review and changes_requested)
     existing.weeklyLinks = normalizedLinks;
     existing.githubUrl = cleanGithub;
-    existing.liveDemoUrl = cleanDemo;
+    existing.offerLetterPostUrl = cleanOfferLetterPostUrl;
     existing.notes = String(notes || '').trim();
     existing.status = 'pending_review';
     existing.feedback = '';
+    existing.adminFeedback = '';
     existing.submittedAt = new Date();
     await existing.save();
     return existing;
@@ -732,7 +775,7 @@ export const submitFinalLinkedInProof = async (payload, user) => {
     studentId: user._id,
     weeklyLinks: normalizedLinks,
     githubUrl: cleanGithub,
-    liveDemoUrl: cleanDemo,
+    offerLetterPostUrl: cleanOfferLetterPostUrl,
     notes: String(notes || '').trim(),
     status: 'pending_review',
     submittedAt: new Date(),
@@ -769,11 +812,15 @@ export const approveFinalSubmission = async (submissionId, reviewer) => {
 
   const enrollment = await Enrollment.findById(
     submission.enrollmentId?._id || submission.enrollmentId,
-  ).populate('internship', 'domain title');
+  )
+    .populate('internship', 'domain title duration durationWeeks')
+    .populate('user', 'name');
 
   if (!enrollment) throw createHttpError(404, 'Linked enrollment not found.');
 
   submission.status = 'approved';
+  submission.feedback = '';
+  submission.adminFeedback = '';
   submission.reviewedBy = reviewer._id;
   submission.reviewedAt = new Date();
 
@@ -795,6 +842,7 @@ export const approveFinalSubmission = async (submissionId, reviewer) => {
     const issued = await issueCertificate(
       {
         enrollmentId: enrollment._id,
+        studentName: enrollment.certificateName || enrollment.fullName || enrollment.user?.name,
         githubUrl: submission.githubUrl || enrollment.portfolioUrl || '',
         forceOverride: true,
       },
@@ -802,6 +850,47 @@ export const approveFinalSubmission = async (submissionId, reviewer) => {
     );
     existingCert = issued.certificate;
     verifyUrl = issued.verifyUrl;
+  } else if (!enrollment.certificateSentAt && enrollment.email) {
+    const { computeOfferDates, generateCertificatePdf } = await import('../../../utils/generateCertificate.js');
+    const { sendCertificateIssued } = await import('../../services/email.service.js');
+    const verificationDate = enrollment.verifiedAt || enrollment.offerLetterIssuedAt || existingCert.issueDate || new Date();
+    const dates = computeOfferDates({
+      verifiedAt: verificationDate,
+      issuedAt: existingCert.issueDate || verificationDate,
+      issueDate: existingCert.issueDate || verificationDate,
+      startDate: enrollment.offerStartDate,
+      endDate: enrollment.offerEndDate,
+      durationWeeks: enrollment.internship?.durationWeeks,
+      durationText: enrollment.internship?.duration,
+    });
+    let pdfBuffer = null;
+    try {
+      pdfBuffer = await generateCertificatePdf({
+        studentName:
+          enrollment.certificateName ||
+          enrollment.fullName ||
+          existingCert.studentName ||
+          enrollment.user?.name,
+        internshipTitle: existingCert.programTitle || enrollment.internship?.title || enrollment.itemTitle,
+        certificateId: existingCert.certId,
+        issueDate: dates.issueDate,
+        startDate: dates.startDate,
+        endDate: dates.endDate,
+        duration: dates.duration,
+      });
+    } catch {
+      pdfBuffer = null;
+    }
+    enrollment.certificateSentAt = new Date();
+    await enrollment.save();
+    sendCertificateIssued({
+      to: enrollment.email,
+      fullName: existingCert.studentName,
+      programTitle: existingCert.programTitle,
+      domain: existingCert.domain,
+      certId: existingCert.certId,
+      pdfBuffer,
+    }).catch(() => {});
   }
 
   sendTaskStatusUpdate({
@@ -829,6 +918,7 @@ export const requestFinalSubmissionChanges = async (submissionId, feedback, revi
 
   submission.status = 'changes_requested';
   submission.feedback = cleanFeedback;
+  submission.adminFeedback = cleanFeedback;
   submission.reviewedBy = reviewer._id;
   submission.reviewedAt = new Date();
   await submission.save();

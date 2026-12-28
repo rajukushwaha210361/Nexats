@@ -59,11 +59,12 @@ export const validateLogin = (req, res, next) => {
 };
 
 export const validateEnrollment = (req, res, next) => {
-  const { fullName, email, phone, portfolioUrl, itemType, itemId, internshipId, productId } =
+  const { fullName, certificateName, email, phone, portfolioUrl, itemType, itemId, internshipId, productId } =
     req.body || {};
   const details = [];
 
-  if (!fullName || String(fullName).trim().length < 2) {
+  const resolvedName = String(certificateName || fullName || '').trim();
+  if (!resolvedName || resolvedName.length < 2) {
     details.push('Full name must be at least 2 characters.');
   }
   if (!email || !EMAIL_REGEX.test(String(email).trim())) {

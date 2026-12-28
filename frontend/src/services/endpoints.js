@@ -11,7 +11,6 @@ export const ENDPOINTS = {
   auth: {
     login: '/auth/login',
     register: '/auth/register',
-    google: '/auth/google',
     captcha: '/auth/captcha',
     logout: '/auth/logout',
     me: '/auth/me',
@@ -36,6 +35,8 @@ export const ENDPOINTS = {
   enrollments: {
     create: '/enrollments',
     submitPayment: (id) => `/enrollments/${id}/submit-payment`,
+    offerLetter: (id) => `/enrollments/${id}/offer-letter`,
+    certificate: (id) => `/enrollments/${id}/certificate`,
     mine: '/enrollments/my',
     list: '/enrollments',
     updateStatus: (id) => `/enrollments/${id}/status`,

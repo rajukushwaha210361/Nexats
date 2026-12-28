@@ -30,9 +30,7 @@ const studentSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required() {
-        return this.authProvider !== 'google';
-      },
+      required: [true, 'Password is required'],
       minlength: [6, 'Password must be at least 6 characters'],
       select: false,
     },
@@ -60,16 +58,6 @@ const studentSchema = new mongoose.Schema(
         validator: isValidOptionalHttpUrl,
         message: 'Profile picture URL must be a valid http(s) URL',
       },
-    },
-    googleId: {
-      type: String,
-      trim: true,
-      default: '',
-    },
-    authProvider: {
-      type: String,
-      enum: ['local', 'google'],
-      default: 'local',
     },
     isVerified: {
       type: Boolean,

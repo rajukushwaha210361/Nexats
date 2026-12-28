@@ -21,7 +21,7 @@ function AdminCertificatesPage() {
 
   const [refreshKey, setRefreshKey] = useState(0)
   const [certificates, setCertificates] = useState([])
-  const [enrollments, setEnrollments] = useState([])
+  const [selectedEnrollment, setSelectedEnrollment] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
@@ -45,19 +45,22 @@ function AdminCertificatesPage() {
         if (!cancelled) {
           const enrollList = enrollRes.data.enrollments || []
           setCertificates(certRes.data.certificates || [])
-          setEnrollments(enrollList)
           if (preselectedEnrollmentId) {
-            const match = enrollList.find((e) => e._id === preselectedEnrollmentId)
+            const match = enrollList.find((e) => e._id === preselectedEnrollmentId) || null
+            setSelectedEnrollment(match)
             if (match) {
+              const lockedName = match.certificateName || match.fullName || ''
               setForm((prev) => ({
                 ...prev,
                 enrollmentId: match._id,
-                studentName: prev.studentName || match.fullName,
+                studentName: prev.studentName || lockedName,
                 programTitle: prev.programTitle || match.itemTitle,
                 domain: prev.domain || match.internship?.domain || '',
                 githubUrl: prev.githubUrl || match.portfolioUrl || '',
               }))
             }
+          } else {
+            setSelectedEnrollment(null)
           }
           setError('')
         }
@@ -78,20 +81,9 @@ function AdminCertificatesPage() {
     }
   }, [refreshKey, preselectedEnrollmentId])
 
-  const handleEnrollmentSelect = (enrollmentId) => {
-    const match = enrollments.find((e) => e._id === enrollmentId)
-    if (!match) {
-      setForm((prev) => ({ ...prev, enrollmentId: '' }))
-      return
-    }
-    setForm((prev) => ({
-      ...prev,
-      enrollmentId: match._id,
-      studentName: match.fullName || '',
-      programTitle: match.itemTitle || '',
-      domain: match.internship?.domain || '',
-      githubUrl: match.portfolioUrl || '',
-    }))
+  const handleClearLinkedEnrollment = () => {
+    setSelectedEnrollment(null)
+    setForm({ ...EMPTY_FORM, issueDate: new Date().toISOString().slice(0, 10) })
   }
 
   const handleIssue = async (e) => {
@@ -192,23 +184,35 @@ function AdminCertificatesPage() {
         >
           <h2 className="text-lg font-semibold text-slate-900">Issue New Certificate</h2>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Link Internship Enrollment (optional — auto-fills fields)
-            </label>
-            <select
-              value={form.enrollmentId}
-              onChange={(e) => handleEnrollmentSelect(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
-            >
-              <option value="">Manual entry (no enrollment link)</option>
-              {enrollments.map((enr) => (
-                <option key={enr._id} value={enr._id}>
-                  {enr.fullName} — {enr.itemTitle} ({enr.paymentStatus})
-                </option>
-              ))}
-            </select>
-          </div>
+          <input type="hidden" name="enrollmentId" value={form.enrollmentId} />
+
+          {form.enrollmentId && selectedEnrollment ? (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                    Linked Internship Enrollment
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                    {selectedEnrollment.certificateName || selectedEnrollment.fullName} —{' '}
+                    {selectedEnrollment.itemTitle}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearLinkedEnrollment}
+                  className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                >
+                  Switch to Manual Entry
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+              <strong>Manual Entry Mode:</strong> Enter the student and program details below, or
+              click <strong>Issue Certificate</strong> directly from an enrollment row.
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>

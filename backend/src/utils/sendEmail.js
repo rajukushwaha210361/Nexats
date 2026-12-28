@@ -37,7 +37,7 @@ const getTransporter = () => {
 /**
  * Send an email via configured SMTP (port 465 SSL by default) without throwing on failure.
  */
-export const sendEmail = async ({ to, subject, text, html }) => {
+export const sendEmail = async ({ to, subject, text, html, attachments }) => {
   if (!to) {
     return { sent: false, skipped: true, reason: 'missing_recipient' };
   }
@@ -54,6 +54,7 @@ export const sendEmail = async ({ to, subject, text, html }) => {
       subject,
       text,
       html,
+      ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {}),
     });
     return { sent: true, messageId: info.messageId };
   } catch (error) {

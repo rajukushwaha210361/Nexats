@@ -34,6 +34,7 @@ function EmployeeInternshipsPage() {
     domain: '',
     durationWeeks: '4',
     duration: '4 Weeks',
+    isFree: false,
     fee: '299',
     isActive: true,
   })
@@ -78,7 +79,8 @@ function EmployeeInternshipsPage() {
         domain: form.domain.trim() || form.categoryName.trim() || 'Technology',
         durationWeeks: weeksCount,
         duration: form.duration.trim() || `${weeksCount} Weeks`,
-        fee: Number(form.fee) || 0,
+        isFree: Boolean(form.isFree),
+        fee: form.isFree ? 0 : Number(form.fee) || 0,
         syllabus: weekBoxes.map((w) => w.title.trim()).filter(Boolean),
         isActive: form.isActive,
       })
@@ -107,6 +109,7 @@ function EmployeeInternshipsPage() {
         domain: '',
         durationWeeks: '4',
         duration: '4 Weeks',
+        isFree: false,
         fee: '299',
         isActive: true,
       })
@@ -225,15 +228,34 @@ function EmployeeInternshipsPage() {
                 placeholder="Weeks"
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-              <input
-                type="number"
-                min="0"
-                required
-                value={form.fee}
-                onChange={(e) => setForm((p) => ({ ...p, fee: e.target.value }))}
-                placeholder="Fee (₹)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={form.isFree ? '0' : '1'}
+                  required
+                  disabled={Boolean(form.isFree)}
+                  value={form.isFree ? '0' : form.fee}
+                  onChange={(e) => setForm((p) => ({ ...p, fee: e.target.value }))}
+                  placeholder={form.isFree ? '0 (FREE)' : 'Fee (₹)'}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500"
+                />
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.isFree)}
+                    onChange={(e) => {
+                      const checked = e.target.checked
+                      setForm((p) => ({
+                        ...p,
+                        isFree: checked,
+                        fee: checked ? '0' : p.fee === '0' ? '299' : p.fee,
+                      }))
+                    }}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  Free
+                </label>
+              </div>
             </div>
 
             <div className="space-y-2">

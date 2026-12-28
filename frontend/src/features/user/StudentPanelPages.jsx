@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/useAuth'
 import { useCheckout } from '../../context/useCheckout'
@@ -11,6 +12,53 @@ export function StudentInternshipsPage() {
   const [overview, setOverview] = useState(null)
   const [enrollments, setEnrollments] = useState([])
   const [loading, setLoading] = useState(true)
+  const [downloadingId, setDownloadingId] = useState('')
+  const [downloadingCertId, setDownloadingCertId] = useState('')
+
+  const handleDownloadOfferLetter = async (enr) => {
+    setDownloadingId(enr._id)
+    try {
+      const res = await api.get(ENDPOINTS.enrollments.offerLetter(enr._id), {
+        responseType: 'blob',
+      })
+      const blobUrl = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
+      const link = document.createElement('a')
+      link.href = blobUrl
+      const safeRef = (enr.offerRefId || enr._id.slice(-6)).replace(/[^a-zA-Z0-9_-]+/g, '-')
+      link.download = `Nexa-Offer-Letter-${safeRef}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(blobUrl)
+      toast.success('Offer Letter downloaded!')
+    } catch (err) {
+      toast.error(err.normalizedMessage || 'Could not download Offer Letter.')
+    } finally {
+      setDownloadingId('')
+    }
+  }
+
+  const handleDownloadCertificate = async (enr) => {
+    setDownloadingCertId(enr._id)
+    try {
+      const res = await api.get(ENDPOINTS.enrollments.certificate(enr._id), {
+        responseType: 'blob',
+      })
+      const blobUrl = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
+      const link = document.createElement('a')
+      link.href = blobUrl
+      link.download = `Nexa-Certificate-${enr._id.slice(-6)}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(blobUrl)
+      toast.success('Certificate downloaded!')
+    } catch (err) {
+      toast.error(err.normalizedMessage || 'Could not download Certificate.')
+    } finally {
+      setDownloadingCertId('')
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -88,9 +136,16 @@ export function StudentInternshipsPage() {
                     {enr.internship?.domain || 'Track'} • {enr.internship?.duration || 'Virtual'}
                   </p>
                 </div>
-                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-indigo-700">
-                  {enr.status}
-                </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(enr.paymentMethod === 'free' || Number(enr.amount) === 0) && (
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                        FREE
+                      </span>
+                    )}
+                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-indigo-700">
+                      {enr.status}
+                    </span>
+                  </div>
               </div>
               <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -105,12 +160,32 @@ export function StudentInternshipsPage() {
                     </strong>
                   </span>
                   {enr.paymentStatus === 'verified' ? (
-                    <Link
-                      to={`/dashboard/internships/${enr._id}`}
-                      className="font-semibold text-indigo-600 hover:underline"
-                    >
-                      Open Internship →
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        disabled={downloadingId === enr._id}
+                        onClick={() => handleDownloadOfferLetter(enr)}
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {downloadingId === enr._id ? 'Preparing...' : 'Download Offer Letter'}
+                      </button>
+                      {enr.certificateStatus === 'issued' && (
+                        <button
+                          type="button"
+                          disabled={downloadingCertId === enr._id}
+                          onClick={() => handleDownloadCertificate(enr)}
+                          className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+                        >
+                          {downloadingCertId === enr._id ? 'Preparing...' : 'Download Certificate'}
+                        </button>
+                      )}
+                      <Link
+                        to={`/dashboard/internships/${enr._id}`}
+                        className="font-semibold text-indigo-600 hover:underline"
+                      >
+                        Open Internship →
+                      </Link>
+                    </div>
                   ) : enr.paymentStatus === 'rejected' ? (
                     <span className="rounded-full bg-red-50 px-2.5 py-0.5 font-semibold text-red-700">
                       Payment Rejected

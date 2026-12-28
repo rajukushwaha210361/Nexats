@@ -125,7 +125,13 @@ function DetailModal({ item, itemType, onClose, onEnroll }) {
             <p className="text-xs font-medium text-slate-500">
               {isInternship ? 'Program Fee' : 'Price'}
             </p>
-            <p className="text-2xl font-bold text-slate-900">{formatINR(priceValue)}</p>
+            {isInternship && (item.isFree || Number(priceValue) === 0) ? (
+              <span className="mt-1 inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-sm font-extrabold tracking-wide text-emerald-800">
+                FREE
+              </span>
+            ) : (
+              <p className="text-2xl font-bold text-slate-900">{formatINR(priceValue)}</p>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -183,9 +189,17 @@ function DetailModal({ item, itemType, onClose, onEnroll }) {
               <button
                 type="button"
                 onClick={() => onEnroll(item)}
-                className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+                className={`rounded-lg px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition ${
+                  isInternship && (item.isFree || Number(priceValue) === 0)
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-indigo-600 hover:bg-indigo-700'
+                }`}
               >
-                {isInternship ? 'Enroll Now' : 'Register & Get'}
+                {isInternship
+                  ? item.isFree || Number(priceValue) === 0
+                    ? 'Enroll Now (Free)'
+                    : 'Enroll Now'
+                  : 'Register & Get'}
               </button>
             )}
           </div>

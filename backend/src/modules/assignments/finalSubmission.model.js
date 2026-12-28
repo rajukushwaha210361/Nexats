@@ -15,6 +15,22 @@ const isValidOptionalHttpUrl = (value) => {
   return isValidHttpUrl(value);
 };
 
+const isValidOptionalLinkedInUrl = (value) => {
+  if (!value) return true;
+  if (!isValidHttpUrl(value)) return false;
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    return (
+      host === 'linkedin.com' ||
+      host.endsWith('.linkedin.com') ||
+      host === 'lnkd.in' ||
+      host.endsWith('.lnkd.in')
+    );
+  } catch {
+    return false;
+  }
+};
+
 const weeklyLinkSchema = new mongoose.Schema(
   {
     weekNumber: {
@@ -66,13 +82,13 @@ const finalSubmissionSchema = new mongoose.Schema(
         message: 'GitHub URL must be a valid http(s) URL',
       },
     },
-    liveDemoUrl: {
+    offerLetterPostUrl: {
       type: String,
       trim: true,
       default: '',
       validate: {
-        validator: isValidOptionalHttpUrl,
-        message: 'Live Demo URL must be a valid http(s) URL',
+        validator: isValidOptionalLinkedInUrl,
+        message: 'Offer Letter LinkedIn Post Link must be a valid linkedin.com URL',
       },
     },
     notes: {
@@ -91,6 +107,12 @@ const finalSubmissionSchema = new mongoose.Schema(
       trim: true,
       default: '',
       maxlength: [2000, 'Feedback must be at most 2000 characters'],
+    },
+    adminFeedback: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [2000, 'Admin feedback must be at most 2000 characters'],
     },
     reviewedBy: {
       type: mongoose.Schema.Types.ObjectId,

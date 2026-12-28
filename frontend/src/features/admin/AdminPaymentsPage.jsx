@@ -153,7 +153,13 @@ function AdminPaymentsPage() {
                       <p className="text-xs capitalize text-slate-500">{item.itemType}</p>
                     </td>
                     <td className="px-5 py-3.5 font-semibold text-slate-900">
-                      {formatINR(item.amount)}
+                      {item.paymentMethod === 'free' || Number(item.amount) === 0 ? (
+                        <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                          FREE
+                        </span>
+                      ) : (
+                        formatINR(item.amount)
+                      )}
                     </td>
                     <td className="px-5 py-3.5 font-mono text-xs text-slate-800">
                       {item.utrNumber || <span className="font-sans text-slate-400">Not submitted</span>}

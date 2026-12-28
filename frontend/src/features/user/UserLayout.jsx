@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { BRAND_SHORT_NAME } from '../../constants/brand'
 import { useAuth } from '../../context/useAuth'
+import ThemeToggle from '../../components/ThemeToggle'
 
 const STUDENT_NAV = [
   { to: '/dashboard', label: 'My Internships', end: true },
@@ -53,7 +54,9 @@ function UserLayout() {
             </span>
             <span className="tracking-tight">{BRAND_SHORT_NAME} Student</span>
           </Link>
-          <button
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <button
             type="button"
             onClick={() => setSidebarOpen(false)}
             aria-label="Close sidebar"
@@ -61,6 +64,7 @@ function UserLayout() {
           >
             ✕
           </button>
+          </div>
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-4" aria-label="Student sidebar navigation">

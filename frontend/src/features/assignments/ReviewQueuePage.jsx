@@ -18,9 +18,10 @@ const STATUS_BADGE = {
 }
 
 function FinalSubmissionCard({ submission, isAdmin, onActionDone }) {
-  const [feedback, setFeedback] = useState(submission.feedback || '')
+  const [feedback, setFeedback] = useState(submission.adminFeedback || submission.feedback || '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const offerPostLink = submission.offerLetterPostUrl || submission.liveDemoUrl || ''
 
   const handleApprove = async () => {
     setError('')
@@ -88,15 +89,28 @@ function FinalSubmissionCard({ submission, isAdmin, onActionDone }) {
             STATUS_BADGE[submission.status] || STATUS_BADGE.pending_review
           }`}
         >
-          {submission.status.replace('_', ' ')}
+          {submission.status === 'changes_requested'
+            ? 'Needs Revision'
+            : submission.status.replace('_', ' ')}
         </span>
       </div>
 
-      {/* Clickable Week 1..N LinkedIn Links */}
+      {/* Clickable Proof Links (Offer Letter Post first, then Week 1..N & GitHub) */}
       <div className="space-y-2 rounded-xl bg-slate-50 p-4">
         <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Submitted Weekly LinkedIn Links
+          Submitted Proof Links
         </p>
+        {offerPostLink && (
+          <a
+            href={offerPostLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs font-bold text-indigo-800 transition hover:bg-indigo-100"
+          >
+            <span>Offer Letter LinkedIn Post</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        )}
         <div className="grid gap-2 sm:grid-cols-2">
           {(submission.weeklyLinks || []).map((wk) => (
             <a
@@ -112,28 +126,16 @@ function FinalSubmissionCard({ submission, isAdmin, onActionDone }) {
           ))}
         </div>
 
-        {(submission.githubUrl || submission.liveDemoUrl) && (
+        {submission.githubUrl && (
           <div className="flex flex-wrap gap-2 pt-2">
-            {submission.githubUrl && (
-              <a
-                href={submission.githubUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:text-indigo-700"
-              >
-                GitHub Repo ↗
-              </a>
-            )}
-            {submission.liveDemoUrl && (
-              <a
-                href={submission.liveDemoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:text-indigo-700"
-              >
-                Live Demo ↗
-              </a>
-            )}
+            <a
+              href={submission.githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:text-indigo-700"
+            >
+              GitHub Repo ↗
+            </a>
           </div>
         )}
 
@@ -153,13 +155,13 @@ function FinalSubmissionCard({ submission, isAdmin, onActionDone }) {
       <div className="space-y-3 border-t border-slate-100 pt-4">
         <div className="space-y-1">
           <label className="text-xs font-semibold text-slate-700">
-            Reviewer Feedback (required if requesting changes)
+            Feedback / Correction Note (required when requesting revision)
           </label>
           <input
             type="text"
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
-            placeholder="e.g., Week 3 LinkedIn post link is broken or missing project demo..."
+            placeholder="e.g., LinkedIn post link is broken, please share a public post link"
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
         </div>
@@ -179,11 +181,11 @@ function FinalSubmissionCard({ submission, isAdmin, onActionDone }) {
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || submission.status === 'approved'}
             onClick={handleRequestChanges}
-            className="rounded-lg border border-orange-300 bg-orange-50 px-4 py-2 text-xs font-semibold text-orange-800 transition hover:bg-orange-100 disabled:opacity-50"
+            className="rounded-lg border border-orange-300 bg-orange-50 px-4 py-2 text-xs font-semibold text-orange-800 transition hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Request Changes / Reject
+            Request Revision / Send Back for Correction
           </button>
         </div>
       </div>

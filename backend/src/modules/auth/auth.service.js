@@ -1,5 +1,4 @@
 import crypto from 'crypto';
-import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
 import Admin from '../../models/Admin.js';
@@ -373,7 +372,7 @@ export const loginUser = async (
   }
 
   if (!user.password) {
-    throw createHttpError(400, 'This account uses Google Sign-In. Please click "Continue with Google".');
+    throw createHttpError(401, 'Invalid email or password.');
   }
 
   const isMatch = await user.comparePassword(String(password));
@@ -407,77 +406,6 @@ export const changePassword = async (authUser, { currentPassword, newPassword })
   user.password = String(newPassword);
   await user.save();
   return { message: 'Password updated successfully.' };
-};
-
-// ---------------- GOOGLE OAUTH 2.0 LOGIN ----------------
-export const loginWithGoogle = async (idToken, meta = {}) => {
-  if (!env.googleClientId) {
-    throw createHttpError(500, 'GOOGLE_CLIENT_ID is not configured on the server.');
-  }
-  if (!idToken) {
-    throw createHttpError(400, 'Google ID token is required.');
-  }
-
-  const client = new OAuth2Client(env.googleClientId);
-  let payload;
-  try {
-    const ticket = await client.verifyIdToken({
-      idToken: String(idToken),
-      audience: env.googleClientId,
-    });
-    payload = ticket.getPayload();
-  } catch {
-    throw createHttpError(401, 'Invalid or expired Google ID token.');
-  }
-
-  if (!payload?.email || !payload.email_verified) {
-    throw createHttpError(400, 'Google account email is not verified.');
-  }
-
-  const normalizedEmail = String(payload.email).trim().toLowerCase();
-  const found = await findAccountByEmail(normalizedEmail);
-  let user = found?.doc || null;
-
-  if (!user) {
-    // New Google users ALWAYS start in the Student collection
-    user = await Student.create({
-      name: String(payload.name || normalizedEmail.split('@')[0]).trim(),
-      email: normalizedEmail,
-      authProvider: 'google',
-      googleId: String(payload.sub || ''),
-      avatar: payload.picture || '',
-      profilePicture: payload.picture || '',
-      isActive: true,
-      isVerified: true,
-      emailVerified: true,
-      lastLogin: new Date(),
-      loginHistory: [
-        {
-          ip: meta.ip || '',
-          userAgent: String(meta.userAgent || '').slice(0, 200),
-          success: true,
-          loggedAt: new Date(),
-        },
-      ],
-    });
-    attachRoleToDoc(user, 'student');
-  } else {
-    if (user.isActive === false) {
-      throw createHttpError(
-        403,
-        'Your account has been deactivated. Please contact an administrator.',
-      );
-    }
-    if (found.role === 'student') {
-      if (!user.googleId && payload.sub) user.googleId = String(payload.sub);
-      user.isVerified = true;
-      user.emailVerified = true;
-    }
-    await recordLoginActivity(user, { ...meta, success: true });
-  }
-
-  const token = signToken(user);
-  return { token, user: sanitizeUser(user) };
 };
 
 // ---------------- FORGOT ID / PASSWORD OTP RECOVERY ----------------

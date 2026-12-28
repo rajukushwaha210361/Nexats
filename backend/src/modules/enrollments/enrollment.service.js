@@ -1,4 +1,10 @@
 import {
+  computeOfferDates,
+  generateOfferLetterPdf,
+  toTitleCase,
+} from '../../../utils/generateOfferLetter.js';
+import {
+  sendOfferLetterEmail,
   sendPaymentSubmittedConfirmation,
   sendRegistrationConfirmation,
 } from '../../services/email.service.js';
@@ -15,6 +21,7 @@ const createHttpError = (statusCode, message) => {
 export const createEnrollment = async (payload, user = null) => {
   const {
     fullName,
+    certificateName,
     email,
     phone,
     portfolioUrl = '',
@@ -24,13 +31,14 @@ export const createEnrollment = async (payload, user = null) => {
     productId,
   } = payload;
 
-  const resolvedFullName = user?.name ? String(user.name).trim() : String(fullName || '').trim();
+  const rawCertName = String(certificateName || fullName || user?.name || '').trim();
+  const resolvedFullName = rawCertName ? toTitleCase(rawCertName) : '';
   const resolvedEmail = user?.email
     ? String(user.email).trim().toLowerCase()
     : String(email || '').trim().toLowerCase();
 
-  if (!resolvedFullName || !resolvedEmail || !phone) {
-    throw createHttpError(400, 'Full name, email, and phone number are required.');
+  if (!resolvedFullName || resolvedFullName.length < 2 || !resolvedEmail || !phone) {
+    throw createHttpError(400, 'Full name (minimum 2 characters), email, and phone number are required.');
   }
 
   let resolvedType = itemType;
@@ -86,10 +94,49 @@ export const createEnrollment = async (payload, user = null) => {
     amount = item.price;
   }
 
+  const isFreeInternship =
+    resolvedType === 'internship' && (Boolean(item.isFree) || Number(amount) === 0);
+
+  const now = new Date();
+  let freeOfferFields = {};
+  if (isFreeInternship) {
+    const year = now.getFullYear();
+    let seq = 1;
+    try {
+      const existingCount = await Enrollment.countDocuments({
+        offerRefId: new RegExp(`^NX/OFR/${year}/`),
+      });
+      seq = existingCount + 1;
+    } catch {
+      seq = Math.floor(1000 + Math.random() * 9000);
+    }
+    const offerRefId = `NX/OFR/${year}/${String(seq).padStart(4, '0')}`;
+    const dates = computeOfferDates({
+      verifiedAt: now,
+      issuedAt: now,
+      durationWeeks: item.durationWeeks,
+      durationText: item.duration,
+    });
+    freeOfferFields = {
+      amount: 0,
+      paymentMethod: 'free',
+      paymentStatus: 'verified',
+      verifiedAt: now,
+      verifiedBy: null,
+      status: 'enrolled',
+      offerRefId,
+      offerStartDate: dates.startDateObj,
+      offerEndDate: dates.endDateObj,
+      offerIssueDate: dates.issueDateObj,
+      offerLetterIssuedAt: now,
+    };
+  }
+
   let enrollment;
   try {
     enrollment = await Enrollment.create({
       fullName: resolvedFullName,
+      certificateName: resolvedFullName,
       email: resolvedEmail,
       phone: String(phone).trim(),
       portfolioUrl: String(portfolioUrl || '').trim(),
@@ -98,13 +145,14 @@ export const createEnrollment = async (payload, user = null) => {
       product: productRef,
       itemTitle: item.title,
       amount,
-      // Strictly force pending on creation; only Admin/Employee verification can mark verified
+      // Force pending for paid items; free internships auto-verify immediately
       paymentStatus: 'pending',
       verifiedAt: null,
       verifiedBy: null,
       user: user ? user._id : null,
       status: 'pending',
       certificateStatus: 'locked',
+      ...freeOfferFields,
     });
   } catch (error) {
     if (error.code === 11000 && resolvedType === 'internship') {
@@ -122,14 +170,52 @@ export const createEnrollment = async (payload, user = null) => {
     enrollmentId: enrollment._id.toString(),
   }).catch(() => {});
 
-  sendPaymentSubmittedConfirmation({
-    to: enrollment.email,
-    fullName: enrollment.fullName,
-    itemTitle: enrollment.itemTitle,
-    amount: enrollment.amount,
-    utrNumber: enrollment.utrNumber,
-    enrollmentId: enrollment._id.toString(),
-  }).catch(() => {});
+  if (isFreeInternship) {
+    if (!enrollment.offerLetterSentAt) {
+      try {
+        const dates = computeOfferDates({
+          verifiedAt: enrollment.verifiedAt || now,
+          issuedAt: enrollment.offerIssueDate || now,
+          issueDate: enrollment.offerIssueDate || now,
+          startDate: enrollment.offerStartDate || now,
+          endDate: enrollment.offerEndDate,
+          durationWeeks: item.durationWeeks,
+          durationText: item.duration,
+        });
+        const offerPdfBuffer = await generateOfferLetterPdf({
+          studentName: enrollment.fullName,
+          internshipTitle: item.title,
+          offerRefId: enrollment.offerRefId,
+          issueDate: dates.issueDate,
+          startDate: dates.startDate,
+          endDate: dates.endDate,
+          duration: dates.duration,
+        });
+        enrollment.offerLetterSentAt = new Date();
+        if (typeof enrollment.save === 'function') {
+          await enrollment.save();
+        }
+        sendOfferLetterEmail({
+          to: enrollment.email,
+          studentName: enrollment.fullName,
+          internshipTitle: item.title,
+          offerRefId: enrollment.offerRefId,
+          pdfBuffer: offerPdfBuffer,
+        }).catch(() => {});
+      } catch {
+        // Never fail enrollment if PDF/email fails
+      }
+    }
+  } else {
+    sendPaymentSubmittedConfirmation({
+      to: enrollment.email,
+      fullName: enrollment.fullName,
+      itemTitle: enrollment.itemTitle,
+      amount: enrollment.amount,
+      utrNumber: enrollment.utrNumber,
+      enrollmentId: enrollment._id.toString(),
+    }).catch(() => {});
+  }
 
   return enrollment;
 };
@@ -241,4 +327,152 @@ export const submitEnrollmentPayment = async (id, { utrNumber, paymentMethod = '
   }).catch(() => {});
 
   return enrollment;
+};
+
+
+export const streamEnrollmentOfferLetterPdf = async (enrollmentId, user, res) => {
+  const enrollment = await Enrollment.findById(enrollmentId)
+    .populate('internship', 'title domain duration durationWeeks')
+    .populate('user', 'name email');
+
+  if (!enrollment || enrollment.itemType !== 'internship') {
+    throw createHttpError(404, 'Internship enrollment not found.');
+  }
+
+  const isStaff =
+    user?.role === 'admin' ||
+    (user?.role === 'employee' &&
+      Array.isArray(user.permissions) &&
+      (user.permissions.includes('review_tasks') ||
+        user.permissions.includes('manage_certificates')));
+
+  const isOwner = Boolean(
+    user?._id && enrollment.user && enrollment.user._id.toString() === user._id.toString(),
+  );
+
+  if (!isOwner && !isStaff) {
+    throw createHttpError(403, 'You are not authorized to download this offer letter.');
+  }
+
+  if (!isStaff && enrollment.paymentStatus !== 'verified') {
+    throw createHttpError(403, 'Offer letter is locked until your payment is verified.');
+  }
+
+  const verificationDate = enrollment.verifiedAt || enrollment.offerLetterIssuedAt || enrollment.createdAt;
+  const dates = computeOfferDates({
+    verifiedAt: verificationDate,
+    issuedAt: enrollment.offerLetterIssuedAt || verificationDate,
+    issueDate: enrollment.offerIssueDate || verificationDate,
+    startDate: enrollment.offerStartDate,
+    endDate: enrollment.offerEndDate,
+    durationWeeks: enrollment.internship?.durationWeeks,
+    durationText: enrollment.internship?.duration,
+  });
+
+  if (!enrollment.offerRefId || !enrollment.offerStartDate || !enrollment.offerEndDate || !enrollment.offerIssueDate) {
+    if (!enrollment.offerRefId) {
+      const year = new Date().getFullYear();
+      const count = await Enrollment.countDocuments({
+        offerRefId: new RegExp(`^NX/OFR/${year}/`),
+      });
+      enrollment.offerRefId = `NX/OFR/${year}/${String(count + 1).padStart(4, '0')}`;
+    }
+    if (!enrollment.offerLetterIssuedAt) enrollment.offerLetterIssuedAt = dates.issueDateObj;
+    if (!enrollment.offerIssueDate) enrollment.offerIssueDate = dates.issueDateObj;
+    if (!enrollment.offerStartDate) enrollment.offerStartDate = dates.startDateObj;
+    if (!enrollment.offerEndDate) enrollment.offerEndDate = dates.endDateObj;
+    if (typeof enrollment.save === 'function') {
+      await enrollment.save();
+    }
+  }
+
+  const studentName = enrollment.certificateName || enrollment.fullName || enrollment.user?.name;
+  const internshipTitle = enrollment.internship?.title || enrollment.itemTitle;
+
+  const pdfBuffer = await generateOfferLetterPdf({
+    studentName,
+    internshipTitle,
+    offerRefId: enrollment.offerRefId,
+    issueDate: dates.issueDate,
+    startDate: dates.startDate,
+    endDate: dates.endDate,
+    duration: dates.duration,
+  });
+
+  const safeRef = String(enrollment.offerRefId).replace(/[^a-zA-Z0-9_-]+/g, '-');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="Nexa-Offer-Letter-${safeRef}.pdf"`,
+  );
+  return res.status(200).send(pdfBuffer);
+};
+
+export const streamEnrollmentCertificatePdf = async (enrollmentId, user, res) => {
+  const enrollment = await Enrollment.findById(enrollmentId)
+    .populate('internship', 'title domain duration durationWeeks')
+    .populate('user', 'name email');
+
+  if (!enrollment) {
+    throw createHttpError(404, 'Enrollment not found.');
+  }
+
+  const isStaff = user?.role === 'admin' || user?.role === 'employee';
+  const isOwner = Boolean(
+    user?.email && enrollment.email.toLowerCase() === user.email.toLowerCase(),
+  ) || Boolean(
+    user?._id && enrollment.user && enrollment.user._id.toString() === user._id.toString(),
+  );
+
+  if (!isOwner && !isStaff) {
+    throw createHttpError(403, 'You are not authorized to download this certificate.');
+  }
+
+  if (!isStaff && enrollment.certificateStatus !== 'issued') {
+    throw createHttpError(403, 'Certificate is locked until your final submission is approved.');
+  }
+
+  const { default: Certificate } = await import('../certificates/certificate.model.js');
+  const certificate = await Certificate.findOne({
+    enrollmentId: enrollment._id,
+    status: 'valid',
+  });
+
+  if (!certificate) {
+    throw createHttpError(404, 'No valid certificate found for this enrollment yet.');
+  }
+
+  const { computeOfferDates: computeDates, generateCertificatePdf } = await import('../../../utils/generateCertificate.js');
+  const verificationDate = enrollment.verifiedAt || enrollment.offerLetterIssuedAt || enrollment.createdAt;
+  const dates = computeDates({
+    verifiedAt: verificationDate,
+    issuedAt: certificate.issueDate || verificationDate,
+    issueDate: certificate.issueDate || verificationDate,
+    startDate: enrollment.offerStartDate,
+    endDate: enrollment.offerEndDate,
+    durationWeeks: enrollment.internship?.durationWeeks,
+    durationText: enrollment.internship?.duration,
+  });
+
+  const pdfBuffer = await generateCertificatePdf({
+    studentName:
+      enrollment.certificateName ||
+      enrollment.fullName ||
+      certificate.studentName ||
+      enrollment.user?.name,
+    internshipTitle: certificate.programTitle || enrollment.internship?.title || enrollment.itemTitle,
+    certificateId: certificate.certId,
+    issueDate: dates.issueDate,
+    startDate: dates.startDate,
+    endDate: dates.endDate,
+    duration: dates.duration,
+  });
+
+  const safeCert = String(certificate.certId).replace(/[^a-zA-Z0-9_-]+/g, '-');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="Nexa-Certificate-${safeCert}.pdf"`,
+  );
+  return res.status(200).send(pdfBuffer);
 };

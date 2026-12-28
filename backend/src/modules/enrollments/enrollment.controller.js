@@ -2,6 +2,8 @@ import {
   createEnrollment,
   listAllEnrollments,
   listMyEnrollments,
+  streamEnrollmentCertificatePdf,
+  streamEnrollmentOfferLetterPdf,
   submitEnrollmentPayment,
   updateEnrollmentStatus,
 } from './enrollment.service.js';
@@ -55,5 +57,21 @@ export const updateStatus = async (req, res, next) => {
     return res.status(200).json({ enrollment });
   } catch (error) {
     return next(error);
+  }
+};
+
+export const downloadOfferLetter = async (req, res, next) => {
+  try {
+    await streamEnrollmentOfferLetterPdf(req.params.id, req.user, res);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const downloadCertificate = async (req, res, next) => {
+  try {
+    await streamEnrollmentCertificatePdf(req.params.id, req.user, res);
+  } catch (error) {
+    next(error);
   }
 };

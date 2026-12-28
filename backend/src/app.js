@@ -69,6 +69,7 @@ apiRouter.use('/tickets', ticketRoutes);
 apiRouter.use('/commerce', commerceRoutes);
 apiRouter.use('/careers', careerRoutes);
 apiRouter.use('/verify', verifyRouter);
+apiRouter.use('/certificates/verify', verifyRouter);
 apiRouter.use('/admin/analytics', analyticsRoutes);
 apiRouter.use('/admin/certificates', adminCertificateRouter);
 apiRouter.use('/home', homeRoutes);

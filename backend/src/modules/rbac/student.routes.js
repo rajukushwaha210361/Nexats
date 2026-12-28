@@ -144,6 +144,24 @@ router.post('/final-submission', async (req, res, next) => {
   }
 });
 
+router.put('/final-submission', async (req, res, next) => {
+  try {
+    const submission = await submitFinalLinkedInProof(req.body || {}, req.user);
+    return res.status(200).json({ submission });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/final-submission', async (req, res, next) => {
+  try {
+    const submission = await submitFinalLinkedInProof(req.body || {}, req.user);
+    return res.status(200).json({ submission });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.get('/payments', async (req, res, next) => {
   try {
     const [orders, enrollments] = await Promise.all([

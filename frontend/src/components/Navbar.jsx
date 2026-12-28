@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { BRAND_SHORT_NAME } from '../constants/brand'
 import { useAuth } from '../context/useAuth'
 import { useSite } from '../context/useSite'
+import ThemeToggle from './ThemeToggle'
 
 const PUBLIC_NAV_ITEMS = [
   { to: '/', label: 'Home', end: true },
@@ -89,6 +90,7 @@ function Navbar() {
         </nav>
 
         <div className="hidden items-center gap-2.5 lg:flex">
+          <ThemeToggle />
           {isAuthenticated ? (
             <>
               <span className="text-sm font-medium text-slate-700">{user.name}</span>
@@ -111,6 +113,7 @@ function Navbar() {
         </div>
 
         <div className="flex items-center gap-2 lg:hidden">
+          <ThemeToggle />
           <button
             type="button"
             className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"

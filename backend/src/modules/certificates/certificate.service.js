@@ -1,4 +1,9 @@
 import QRCode from 'qrcode';
+import {
+  computeOfferDates,
+  generateCertificateId,
+  generateCertificatePdf,
+} from '../../../utils/generateCertificate.js';
 import { env } from '../../config/env.js';
 import { CERTIFICATE_PREFIX } from '../../constants/brand.js';
 import { sendCertificateIssued } from '../../services/email.service.js';
@@ -30,25 +35,30 @@ export const generateQrDataUrl = async (certId) => {
   return { qrCodeDataUrl, verifyUrl };
 };
 
-export const generateNextCertId = async (year = new Date().getFullYear()) => {
-  const prefix = `${CERTIFICATE_PREFIX}${year}-`;
-  const latest = await Certificate.findOne({
-    certId: { $regex: `^${prefix}\\d+$` },
-  })
-    .sort({ certId: -1 })
-    .select('certId')
-    .lean();
+export const generateNextCertId = async (date = new Date(), attemptOffset = 0) => {
+  const validDate = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  const baseId = generateCertificateId(validDate);
 
-  let nextSeq = 1;
-  if (latest?.certId) {
-    const suffix = latest.certId.slice(prefix.length);
-    const parsed = Number.parseInt(suffix, 10);
-    if (!Number.isNaN(parsed) && parsed >= 1) {
-      nextSeq = parsed + 1;
-    }
+  if (attemptOffset === 0) {
+    const exists = await Certificate.exists({ certId: baseId });
+    if (!exists) return baseId;
   }
 
-  return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+  const ist = new Date(validDate.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const sec = String(ist.getSeconds()).padStart(2, '0');
+  const withSec = `${baseId}${sec}`;
+  if (attemptOffset === 0) {
+    const secExists = await Certificate.exists({ certId: withSec });
+    if (!secExists) return withSec;
+  }
+
+  for (let counter = Math.max(1, attemptOffset); counter <= 99; counter += 1) {
+    const candidate = `${withSec}${String(counter).padStart(2, '0')}`;
+    const exists = await Certificate.exists({ certId: candidate });
+    if (!exists) return candidate;
+  }
+
+  return `${withSec}${Date.now().toString().slice(-4)}`;
 };
 
 export const issueCertificate = async (payload, adminUser = null) => {
@@ -68,9 +78,10 @@ export const issueCertificate = async (payload, adminUser = null) => {
   let resolvedEnrollmentId = null;
   let recipientEmail = payload.email ? String(payload.email).trim().toLowerCase() : '';
 
+  let enrollment = null;
   if (enrollmentId) {
-    const enrollment = await Enrollment.findById(enrollmentId)
-      .populate('internship', 'domain')
+    enrollment = await Enrollment.findById(enrollmentId)
+      .populate('internship', 'domain duration durationWeeks title')
       .populate('user', 'name');
     if (!enrollment) {
       throw createHttpError(404, 'Enrollment not found.');
@@ -99,7 +110,8 @@ export const issueCertificate = async (payload, adminUser = null) => {
     }
 
     resolvedEnrollmentId = enrollment._id;
-    resolvedStudentName = resolvedStudentName || enrollment.user?.name || enrollment.fullName;
+    resolvedStudentName =
+      resolvedStudentName || enrollment.certificateName || enrollment.fullName || enrollment.user?.name;
     resolvedProgramTitle = resolvedProgramTitle || enrollment.itemTitle;
     resolvedDomain = resolvedDomain || enrollment.internship?.domain || 'General';
     recipientEmail = recipientEmail || enrollment.email || '';
@@ -120,11 +132,9 @@ export const issueCertificate = async (payload, adminUser = null) => {
     throw createHttpError(400, 'Invalid issueDate value.');
   }
 
-  const year = parsedIssueDate.getFullYear();
-
   // Retry on rare certId duplicate collisions under concurrent issuance
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const certId = await generateNextCertId(year);
+    const certId = await generateNextCertId(parsedIssueDate, attempt);
     const { qrCodeDataUrl, verifyUrl } = await generateQrDataUrl(certId);
 
     try {
@@ -141,17 +151,48 @@ export const issueCertificate = async (payload, adminUser = null) => {
         issuedBy: adminUser?._id || null,
       });
 
+      let pdfBuffer = null;
+      const lockedDates = computeOfferDates({
+        verifiedAt: enrollment?.verifiedAt || parsedIssueDate,
+        issuedAt: parsedIssueDate,
+        issueDate: parsedIssueDate,
+        startDate: enrollment?.offerStartDate || enrollment?.verifiedAt || parsedIssueDate,
+        endDate: enrollment?.offerEndDate,
+        durationWeeks: enrollment?.internship?.durationWeeks,
+        durationText: enrollment?.internship?.duration,
+      });
+
+      try {
+        pdfBuffer = await generateCertificatePdf({
+          studentName: certificate.studentName,
+          internshipTitle: certificate.programTitle,
+          certificateId: certificate.certId,
+          issueDate: lockedDates.issueDate,
+          startDate: lockedDates.startDate,
+          endDate: lockedDates.endDate,
+          duration: lockedDates.duration,
+        });
+      } catch {
+        pdfBuffer = null;
+      }
+
+      const shouldSendEmail = Boolean(recipientEmail && (!enrollment || !enrollment.certificateSentAt));
+
       if (resolvedEnrollmentId) {
-        await Enrollment.findByIdAndUpdate(resolvedEnrollmentId, {
+        const updateDoc = {
           certificateStatus: 'issued',
           status: 'completed',
           serviceDelivered: true,
           deliveryStatus: 'delivered',
           deliveredAt: new Date(),
-        });
+        };
+        if (shouldSendEmail) {
+          updateDoc.certificateSentAt = new Date();
+        }
+        await Enrollment.findByIdAndUpdate(resolvedEnrollmentId, updateDoc);
       }
 
-      if (recipientEmail) {
+      if (shouldSendEmail) {
         sendCertificateIssued({
           to: recipientEmail,
           fullName: certificate.studentName,
@@ -159,6 +200,7 @@ export const issueCertificate = async (payload, adminUser = null) => {
           domain: certificate.domain,
           certId: certificate.certId,
           verifyUrl,
+          pdfBuffer,
         }).catch(() => {});
       }
 
@@ -185,9 +227,10 @@ export const verifyCertificateById = async (rawCertId) => {
     throw createHttpError(404, `No certificate found with ID "${certId}".`);
   }
 
+  let linkedEnrollment = null;
   if (certificate.enrollmentId) {
-    const linkedEnrollment = await Enrollment.findById(certificate.enrollmentId)
-      .select('certificateStatus')
+    linkedEnrollment = await Enrollment.findById(certificate.enrollmentId)
+      .select('certificateStatus certificateName fullName')
       .lean();
     if (linkedEnrollment && linkedEnrollment.certificateStatus !== 'issued') {
       throw createHttpError(
@@ -200,6 +243,8 @@ export const verifyCertificateById = async (rawCertId) => {
   const publicData = certificate.toPublicJSON();
   return {
     ...publicData,
+    studentName:
+      linkedEnrollment?.certificateName || linkedEnrollment?.fullName || publicData.studentName,
     verifyUrl: buildVerifyUrl(certificate.certId),
   };
 };

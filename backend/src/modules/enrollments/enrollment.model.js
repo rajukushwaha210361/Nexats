@@ -9,6 +9,13 @@ const enrollmentSchema = new mongoose.Schema(
       minlength: [2, 'Full name must be at least 2 characters'],
       maxlength: [120, 'Full name must be at most 120 characters'],
     },
+    certificateName: {
+      type: String,
+      required: [true, 'Certificate name is required'],
+      trim: true,
+      minlength: [2, 'Certificate name must be at least 2 characters'],
+      maxlength: [120, 'Certificate name must be at most 120 characters'],
+    },
     email: {
       type: String,
       required: [true, 'Email is required'],
@@ -67,7 +74,7 @@ const enrollmentSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['upi_manual', 'gateway'],
+      enum: ['upi_manual', 'gateway', 'free'],
       default: 'upi_manual',
     },
     utrNumber: {
@@ -124,6 +131,35 @@ const enrollmentSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    offerRefId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    offerStartDate: {
+      type: Date,
+      default: null,
+    },
+    offerEndDate: {
+      type: Date,
+      default: null,
+    },
+    offerIssueDate: {
+      type: Date,
+      default: null,
+    },
+    offerLetterIssuedAt: {
+      type: Date,
+      default: null,
+    },
+    offerLetterSentAt: {
+      type: Date,
+      default: null,
+    },
+    certificateSentAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -147,6 +183,16 @@ enrollmentSchema.set('toJSON', {
     delete ret.__v;
     return ret;
   },
+});
+
+enrollmentSchema.pre('validate', function syncCertificateName(next) {
+  if (!this.certificateName && this.fullName) {
+    this.certificateName = this.fullName;
+  }
+  if (!this.fullName && this.certificateName) {
+    this.fullName = this.certificateName;
+  }
+  if (typeof next === 'function') next();
 });
 
 const Enrollment = mongoose.model('Enrollment', enrollmentSchema);

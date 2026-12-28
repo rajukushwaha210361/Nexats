@@ -67,8 +67,6 @@ async function migrateUsersToCollections() {
       payload = {
         ...base,
         profilePicture: doc.profilePicture || doc.avatar || '',
-        googleId: doc.googleId || '',
-        authProvider: doc.authProvider || 'local',
         isVerified: Boolean(doc.isVerified ?? doc.emailVerified),
         emailVerified: Boolean(doc.emailVerified ?? doc.isVerified),
         academic: doc.academic || {},

@@ -43,6 +43,7 @@ import HomeContent from '../models/HomeContent.js';
 import PageContent from '../models/PageContent.js';
 import Settings from '../models/Settings.js';
 import Student from '../models/Student.js';
+import { computeOfferDates, generateOfferLetterPdf } from '../../utils/generateOfferLetter.js';
 
 describe('Nexa Technoservices Security, Commerce, PDF & Certificate Suite', () => {
   beforeAll(() => {
@@ -223,9 +224,14 @@ describe('Nexa Technoservices Security, Commerce, PDF & Certificate Suite', () =
   // 6. CERTIFICATE ISSUANCE, PRIVACY & TASK GATE
   describe('Certificate issuance, QR verification & task completion gate', () => {
     it('generates QR code data URL targeting ${FRONTEND_URL}/verify/${certId}', async () => {
-      const { qrCodeDataUrl, verifyUrl } = await generateQrDataUrl('NX-2026-0042');
+      const { generateCertificateId } = await import('../../utils/generateCertificate.js');
+      const istCertId = generateCertificateId(new Date('2026-12-28T09:15:00Z'));
+      expect(istCertId).toBe('NX202628121445');
+      expect(istCertId).toMatch(/^NX\d{12}$/);
+
+      const { qrCodeDataUrl, verifyUrl } = await generateQrDataUrl(istCertId);
       expect(qrCodeDataUrl.startsWith('data:image/png;base64,')).toBe(true);
-      expect(verifyUrl).toBe('http://localhost:5173/verify/NX-2026-0042');
+      expect(verifyUrl).toBe(`http://localhost:5173/verify/${istCertId}`);
     });
 
     it('strips personal email and phone from public certificate JSON', () => {
@@ -434,9 +440,10 @@ describe('Nexa Technoservices Security, Commerce, PDF & Certificate Suite', () =
       });
     });
 
-    it('rejects duplicate final LinkedIn submission while pending_review (409)', async () => {
-      vi.spyOn(Enrollment, 'findById').mockReturnValueOnce({
-        populate: vi.fn().mockResolvedValueOnce({
+    it('allows editing pending_review submission with Offer Letter LinkedIn Post Link and locks approved submissions (403)', async () => {
+      const saveSpy = vi.fn().mockResolvedValue(true);
+      vi.spyOn(Enrollment, 'findById').mockReturnValue({
+        populate: vi.fn().mockResolvedValue({
           _id: '507f1f77bcf86cd799439011',
           itemType: 'internship',
           paymentStatus: 'verified',
@@ -447,12 +454,35 @@ describe('Nexa Technoservices Security, Commerce, PDF & Certificate Suite', () =
       });
       vi.spyOn(FinalSubmission, 'findOne').mockResolvedValueOnce({
         status: 'pending_review',
+        offerLetterPostUrl: 'https://www.linkedin.com/posts/old-offer',
+        adminFeedback: 'Old note',
+        save: saveSpy,
       });
 
+      const updated = await submitFinalLinkedInProof(
+        {
+          enrollmentId: '507f1f77bcf86cd799439011',
+          offerLetterPostUrl: 'https://www.linkedin.com/posts/new-offer',
+          weeklyLinks: [
+            { weekNumber: 1, linkedinUrl: 'https://www.linkedin.com/posts/demo-1' },
+            { weekNumber: 2, linkedinUrl: 'https://www.linkedin.com/posts/demo-2' },
+          ],
+        },
+        { _id: '507f1f77bcf86cd799439022', email: 'stu@example.com' },
+      );
+      expect(saveSpy).toHaveBeenCalled();
+      expect(updated.offerLetterPostUrl).toBe('https://www.linkedin.com/posts/new-offer');
+      expect(updated.adminFeedback).toBe('');
+
+      // Once approved, editing is strictly blocked (403)
+      vi.spyOn(FinalSubmission, 'findOne').mockResolvedValueOnce({
+        status: 'approved',
+      });
       await expect(
         submitFinalLinkedInProof(
           {
             enrollmentId: '507f1f77bcf86cd799439011',
+            offerLetterPostUrl: 'https://www.linkedin.com/posts/new-offer',
             weeklyLinks: [
               { weekNumber: 1, linkedinUrl: 'https://www.linkedin.com/posts/demo-1' },
               { weekNumber: 2, linkedinUrl: 'https://www.linkedin.com/posts/demo-2' },
@@ -460,7 +490,41 @@ describe('Nexa Technoservices Security, Commerce, PDF & Certificate Suite', () =
           },
           { _id: '507f1f77bcf86cd799439022', email: 'stu@example.com' },
         ),
-      ).rejects.toMatchObject({ statusCode: 409 });
+      ).rejects.toMatchObject({ statusCode: 403 });
+
+      // Short lnkd.in URLs are accepted and duplicate links across tasks are rejected (400)
+      vi.spyOn(FinalSubmission, 'findOne').mockResolvedValueOnce(null);
+      vi.spyOn(FinalSubmission, 'create').mockImplementationOnce(async (doc) => doc);
+      const shortCreated = await submitFinalLinkedInProof(
+        {
+          enrollmentId: '507f1f77bcf86cd799439011',
+          offerLetterPostUrl: 'https://lnkd.in/p/gUJT9ydi',
+          weeklyLinks: [
+            { weekNumber: 1, linkedinUrl: 'https://lnkd.in/p/week1-abc' },
+            { weekNumber: 2, linkedinUrl: 'https://www.linkedin.com/posts/week2-xyz' },
+          ],
+        },
+        { _id: '507f1f77bcf86cd799439022', email: 'stu@example.com' },
+      );
+      expect(shortCreated.offerLetterPostUrl).toBe('https://lnkd.in/p/gUJT9ydi');
+
+      await expect(
+        submitFinalLinkedInProof(
+          {
+            enrollmentId: '507f1f77bcf86cd799439011',
+            offerLetterPostUrl: 'https://lnkd.in/p/gUJT9ydi',
+            weeklyLinks: [
+              { weekNumber: 1, linkedinUrl: 'https://LNKd.in/p/gUJT9ydi/' },
+              { weekNumber: 2, linkedinUrl: 'https://www.linkedin.com/posts/week2-xyz' },
+            ],
+          },
+          { _id: '507f1f77bcf86cd799439022', email: 'stu@example.com' },
+        ),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        message:
+          'You cannot use the same link for multiple tasks. Please submit a unique LinkedIn post link for this task.',
+      });
     });
 
     it('blocks final LinkedIn submission when payment is unverified (403)', async () => {
@@ -577,8 +641,8 @@ describe('Nexa Technoservices Security, Commerce, PDF & Certificate Suite', () =
     });
   });
 
-  // 9. CAPTCHA, GOOGLE AUTH & OTP RECOVERY
-  describe('CAPTCHA, Google OAuth & OTP Recovery', () => {
+  // 9. CAPTCHA & OTP RECOVERY
+  describe('CAPTCHA & OTP Recovery', () => {
     it('generates an SVG CAPTCHA challenge via GET /api/auth/captcha', async () => {
       const res = await request(app).get('/api/auth/captcha');
       expect(res.status).toBe(200);
@@ -1370,7 +1434,7 @@ describe('Nexa Technoservices Security, Commerce, PDF & Certificate Suite', () =
 
   // 16. CERTIFICATE NAME LOCK & DUPLICATE INTERNSHIP ENROLLMENT GUARD
   describe('Certificate Name Lock & Duplicate Internship Enrollment Guard', () => {
-    it('locks enrollment fullName to req.user.name and blocks duplicate (studentId, internshipId) with 409', async () => {
+    it('saves Title-Cased certificateName on enrollment and blocks duplicate (studentId, internshipId) with 409', async () => {
       const studentUser = {
         _id: '507f1f77bcf86cd799439022',
         name: 'Raju Kushwaha',
@@ -1399,7 +1463,7 @@ describe('Nexa Technoservices Security, Commerce, PDF & Certificate Suite', () =
         .post('/api/enrollments')
         .set('Authorization', `Bearer ${studentToken}`)
         .send({
-          fullName: 'Different Spoofed Name',
+          certificateName: 'raju kumar kushwaha',
           email: 'spoof@example.com',
           phone: '9876543210',
           itemType: 'internship',
@@ -1409,7 +1473,8 @@ describe('Nexa Technoservices Security, Commerce, PDF & Certificate Suite', () =
       expect(okRes.status).toBe(201);
       expect(createSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          fullName: 'Raju Kushwaha',
+          fullName: 'Raju Kumar Kushwaha',
+          certificateName: 'Raju Kumar Kushwaha',
           email: 'raju@example.com',
         }),
       );
@@ -1527,6 +1592,194 @@ describe('Nexa Technoservices Security, Commerce, PDF & Certificate Suite', () =
         'Week 1 Secret Task',
         'Week 2 Secret Task',
       ]);
+    });
+  });
+
+  // 17. AUTOMATED OFFER LETTER PDF GENERATION & DOWNLOAD GATING
+  describe('Automated Offer Letter PDF & Download Endpoint', () => {
+    it('generates a valid in-memory PDF buffer and auto-assigns offerRefId on internship payment verification', async () => {
+      const dates = computeOfferDates({ issuedAt: new Date('2026-12-28'), durationWeeks: 4, durationText: '4 Weeks' });
+      const pdfBuf = await generateOfferLetterPdf({
+        studentName: 'Aarav Sharma',
+        internshipTitle: 'MERN Stack',
+        offerRefId: 'NX/OFR/2026/0001',
+        ...dates,
+      });
+      expect(Buffer.isBuffer(pdfBuf)).toBe(true);
+      expect(pdfBuf.subarray(0, 5).toString('utf8')).toBe('%PDF-');
+
+      const intEnrollment = {
+        _id: '507f1f77bcf86cd799439801',
+        itemType: 'internship',
+        itemTitle: 'MERN Stack Internship',
+        amount: 499,
+        email: 'aarav@example.com',
+        fullName: 'Aarav Sharma',
+        status: 'pending',
+        paymentStatus: 'pending',
+        offerRefId: '',
+        offerLetterIssuedAt: null,
+        offerLetterSentAt: null,
+        internship: { title: 'MERN Stack Internship', durationWeeks: 4, duration: '4 Weeks' },
+        user: { name: 'Aarav Sharma', email: 'aarav@example.com' },
+        save: vi.fn().mockResolvedValue(true),
+        populate: vi.fn().mockResolvedValue(true),
+      };
+
+      vi.spyOn(Enrollment, 'findById').mockResolvedValueOnce(intEnrollment);
+      vi.spyOn(Enrollment, 'countDocuments').mockResolvedValueOnce(0);
+
+      await reviewEnrollmentPayment(
+        '507f1f77bcf86cd799439801',
+        { action: 'verify' },
+        { _id: '507f1f77bcf86cd799439081' },
+      );
+
+      expect(intEnrollment.offerRefId).toMatch(/^NX\/OFR\/\d{4}\/0001$/);
+      expect(intEnrollment.offerLetterIssuedAt).toBeInstanceOf(Date);
+      expect(intEnrollment.offerLetterSentAt).toBeInstanceOf(Date);
+    });
+
+    it('gates GET /api/enrollments/:id/offer-letter to verified owner (403 for pending/other, 200 PDF for verified)', async () => {
+      const studentUser = {
+        _id: '507f1f77bcf86cd799439022',
+        name: 'Aarav Sharma',
+        email: 'aarav@example.com',
+        role: 'student',
+        isActive: true,
+      };
+      const studentToken = jwt.sign({ id: studentUser._id, role: 'student' }, process.env.JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      // Pending payment -> 403
+      vi.spyOn(Student, 'findById').mockResolvedValueOnce(studentUser);
+      vi.spyOn(Enrollment, 'findById').mockReturnValueOnce({
+        populate: vi.fn().mockReturnValueOnce({
+          populate: vi.fn().mockResolvedValueOnce({
+            _id: '507f1f77bcf86cd799439802',
+            itemType: 'internship',
+            paymentStatus: 'pending',
+            user: { _id: studentUser._id, name: studentUser.name },
+          }),
+        }),
+      });
+      const pendingRes = await request(app)
+        .get('/api/enrollments/507f1f77bcf86cd799439802/offer-letter')
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(pendingRes.status).toBe(403);
+
+      // Verified owner -> 200 application/pdf
+      vi.spyOn(Student, 'findById').mockResolvedValueOnce(studentUser);
+      vi.spyOn(Enrollment, 'findById').mockReturnValueOnce({
+        populate: vi.fn().mockReturnValueOnce({
+          populate: vi.fn().mockResolvedValueOnce({
+            _id: '507f1f77bcf86cd799439803',
+            itemType: 'internship',
+            itemTitle: 'MERN Stack Internship',
+            fullName: 'Aarav Sharma',
+            paymentStatus: 'verified',
+            offerRefId: 'NX/OFR/2026/0007',
+            offerLetterIssuedAt: new Date('2026-12-28'),
+            internship: { title: 'MERN Stack Internship', durationWeeks: 4, duration: '4 Weeks' },
+            user: { _id: studentUser._id, name: 'Aarav Sharma' },
+          }),
+        }),
+      });
+      const okRes = await request(app)
+        .get('/api/enrollments/507f1f77bcf86cd799439803/offer-letter')
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers['content-type']).toContain('application/pdf');
+      expect(okRes.headers['content-disposition']).toContain('Nexa-Offer-Letter-NX-OFR-2026-0007.pdf');
+    });
+  });
+
+  describe('Free vs Paid Internship Enrollment Flow', () => {
+    it('auto-verifies Free internship (isFree/fee=0), assigns offerRefId & dates, and keeps Paid internship pending', async () => {
+      const studentUser = {
+        _id: '507f1f77bcf86cd799439810',
+        name: 'Priya Verma',
+        email: 'priya@example.com',
+        role: 'student',
+        isActive: true,
+      };
+      vi.spyOn(Student, 'findById').mockResolvedValue(studentUser);
+      const studentToken = jwt.sign({ id: studentUser._id, role: 'student' }, process.env.JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const freeInternship = {
+        _id: '507f1f77bcf86cd799439811',
+        title: 'Python Starter Virtual Internship',
+        domain: 'Python',
+        duration: '3 Weeks',
+        durationWeeks: 3,
+        fee: 0,
+        isFree: true,
+        isActive: true,
+      };
+      const paidInternship = {
+        _id: '507f1f77bcf86cd799439812',
+        title: 'MERN Pro Internship',
+        domain: 'Web',
+        duration: '4 Weeks',
+        durationWeeks: 4,
+        fee: 499,
+        isFree: false,
+        isActive: true,
+      };
+
+      vi.spyOn(Internship, 'findById')
+        .mockResolvedValueOnce(freeInternship)
+        .mockResolvedValueOnce(paidInternship);
+      vi.spyOn(Enrollment, 'findOne').mockResolvedValue(null);
+      vi.spyOn(Enrollment, 'countDocuments').mockResolvedValue(2);
+
+      vi.spyOn(Enrollment, 'create').mockImplementation(async (doc) => ({
+        ...doc,
+        _id: '507f1f77bcf86cd799439813',
+        save: vi.fn().mockResolvedValue(true),
+      }));
+
+      // 1. Free internship -> auto-verified + offerRefId + dates + offerLetterSentAt
+      const freeRes = await request(app)
+        .post('/api/enrollments')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({
+          fullName: 'Priya Verma',
+          email: 'priya@example.com',
+          phone: '9876543210',
+          itemType: 'internship',
+          itemId: freeInternship._id,
+        });
+
+      expect(freeRes.status).toBe(201);
+      expect(freeRes.body.enrollment.paymentStatus).toBe('verified');
+      expect(freeRes.body.enrollment.paymentMethod).toBe('free');
+      expect(freeRes.body.enrollment.amount).toBe(0);
+      expect(freeRes.body.enrollment.status).toBe('enrolled');
+      expect(freeRes.body.enrollment.offerRefId).toMatch(/^NX\/OFR\/\d{4}\/0003$/);
+      expect(freeRes.body.enrollment.offerStartDate).toBeTruthy();
+      expect(freeRes.body.enrollment.offerEndDate).toBeTruthy();
+      expect(freeRes.body.enrollment.offerLetterSentAt).toBeTruthy();
+
+      // 2. Paid internship -> strictly pending
+      const paidRes = await request(app)
+        .post('/api/enrollments')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({
+          fullName: 'Priya Verma',
+          email: 'priya@example.com',
+          phone: '9876543210',
+          itemType: 'internship',
+          itemId: paidInternship._id,
+        });
+
+      expect(paidRes.status).toBe(201);
+      expect(paidRes.body.enrollment.paymentStatus).toBe('pending');
+      expect(paidRes.body.enrollment.amount).toBe(499);
+      expect(paidRes.body.enrollment.status).toBe('pending');
     });
   });
 });

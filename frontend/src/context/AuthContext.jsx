@@ -110,14 +110,6 @@ export function AuthProvider({ children }) {
     return data
   }, [])
 
-  const googleLogin = useCallback(async (idToken) => {
-    const { data } = await api.post(ENDPOINTS.auth.google, { idToken })
-    writeStoredToken(data.token)
-    setToken(data.token)
-    setUser(data.user)
-    return data
-  }, [])
-
   const logout = useCallback(() => {
     api.post(ENDPOINTS.auth.logout).catch(() => {})
     clearSession()
@@ -147,11 +139,10 @@ export function AuthProvider({ children }) {
       hasPermission,
       login,
       register,
-      googleLogin,
       logout,
       refreshUser,
     }
-  }, [user, token, loading, login, register, googleLogin, logout, refreshUser])
+  }, [user, token, loading, login, register, logout, refreshUser])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

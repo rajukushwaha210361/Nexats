@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import CaptchaBox from '../../components/CaptchaBox'
-import GoogleAuthButton from '../../components/GoogleAuthButton'
 import PasswordInput from '../../components/PasswordInput'
 import { BRAND_SHORT_NAME } from '../../constants/brand'
 import { useAuth } from '../../context/useAuth'
@@ -85,16 +84,6 @@ function LoginPage() {
       </div>
 
       <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <GoogleAuthButton label="Continue with Google" />
-
-        <div className="relative flex items-center py-1">
-          <div className="flex-grow border-t border-slate-200" />
-          <span className="mx-3 shrink-0 text-xs font-medium text-slate-400">
-            or sign in with email
-          </span>
-          <div className="flex-grow border-t border-slate-200" />
-        </div>
-
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {error && (
             <div

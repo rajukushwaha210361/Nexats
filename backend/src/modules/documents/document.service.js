@@ -66,67 +66,31 @@ export const listMyDocuments = async (user) => {
 
 export const streamOfferLetterPdf = async (enrollmentId, user, res) => {
   const enrollment = await findAccessibleEnrollment(enrollmentId, user);
+  const { computeOfferDates, generateOfferLetterPdf } = await import('../../../utils/generateOfferLetter.js');
   const safeFileName = `${BRAND_SHORT_NAME}-Offer-Letter-${enrollment._id.toString().slice(-6)}.pdf`;
 
-  const doc = new PDFDocument({ margin: 60, size: 'A4' });
+  const verificationDate = enrollment.verifiedAt || enrollment.offerLetterIssuedAt || enrollment.createdAt;
+  const dates = computeOfferDates({
+    verifiedAt: verificationDate,
+    issuedAt: enrollment.offerLetterIssuedAt || verificationDate,
+    issueDate: enrollment.offerIssueDate || verificationDate,
+    startDate: enrollment.offerStartDate,
+    endDate: enrollment.offerEndDate,
+    durationWeeks: enrollment.internship?.durationWeeks ?? enrollment.internshipId?.durationWeeks,
+    durationText: enrollment.internship?.duration ?? enrollment.internshipId?.duration,
+  });
+
+  const pdfBuffer = await generateOfferLetterPdf({
+    studentName: enrollment.certificateName || enrollment.fullName || enrollment.studentId?.name || 'Student',
+    internshipTitle: enrollment.itemTitle || enrollment.internshipId?.title || 'Virtual Internship',
+    offerRefId: enrollment.offerRefId || `NX/OFR/${new Date().getFullYear()}/${enrollment._id.toString().slice(-4).toUpperCase()}`,
+    issueDate: dates.issueDate,
+    startDate: dates.startDate,
+    endDate: dates.endDate,
+    duration: dates.duration,
+  });
+
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${safeFileName}"`);
-  doc.pipe(res);
-
-  // Header bar
-  doc.rect(0, 0, doc.page.width, 90).fill('#4f46e5');
-  doc.fillColor('#ffffff').fontSize(24).font('Helvetica-Bold').text(BRAND_NAME, 60, 28);
-  doc
-    .fontSize(10)
-    .font('Helvetica')
-    .text('Virtual Internships • Learning Resources • Verifiable Credentials', 60, 56);
-
-  doc.fillColor('#0f172a').moveDown(4);
-  doc.fontSize(18).font('Helvetica-Bold').text('INTERNSHIP OFFER LETTER', { align: 'center' });
-  doc.moveDown(0.5);
-  doc
-    .fontSize(10)
-    .font('Helvetica')
-    .fillColor('#64748b')
-    .text(`Reference ID: ${enrollment._id}`, { align: 'center' });
-  doc.moveDown(2);
-
-  doc.fillColor('#0f172a').fontSize(11).font('Helvetica');
-  doc.text(`Date: ${formatDate(enrollment.createdAt)}`);
-  doc.moveDown();
-  doc.text(`Dear `).font('Helvetica-Bold').text(enrollment.fullName, { continued: true }).font('Helvetica').text(',');
-  doc.moveDown();
-
-  const program = enrollment.itemTitle;
-  const domain = enrollment.internship?.domain || 'Technology';
-  const duration = enrollment.internship?.duration || 'the specified duration';
-
-  doc.text(
-    `We are pleased to offer you a position as a Virtual Intern in the "${program}" (${domain} domain) at ${BRAND_NAME} for a duration of ${duration}.`,
-    { align: 'justify', lineGap: 4 },
-  );
-  doc.moveDown();
-  doc.text(
-    `During this internship, you will complete weekly project-based assignments, collaborate through mentor reviews, and submit your work via GitHub or live project links. Upon successful approval of all required tasks and verification of enrollment, you will receive an officially issued ${BRAND_NAME} completion certificate with a unique QR verification ID.`,
-    { align: 'justify', lineGap: 4 },
-  );
-  doc.moveDown();
-
-  doc.font('Helvetica-Bold').text('Enrollment Summary');
-  doc.moveDown(0.4);
-  doc.font('Helvetica').fontSize(10.5);
-  doc.text(`• Intern Name: ${enrollment.fullName}`);
-  doc.text(`• Track / Program: ${program}`);
-  doc.text(`• Domain: ${domain}`);
-  doc.text(`• Duration: ${duration}`);
-  doc.text(`• Program Status: ${enrollment.status.toUpperCase()}`);
-  doc.moveDown(2);
-
-  doc.fontSize(11).text(`We wish you a productive and rewarding learning journey with ${BRAND_NAME}.`);
-  doc.moveDown(3);
-  doc.font('Helvetica-Bold').text('Authorized Signatory');
-  doc.font('Helvetica').text(`${BRAND_NAME} Internship Program Team`);
-  doc.fontSize(9).fillColor('#64748b').text(SUPPORT_EMAIL);
-
-  doc.end();
+  res.send(pdfBuffer);
 };

@@ -11,6 +11,55 @@ function StudentInternshipDetailPage() {
   const [workspace, setWorkspace] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [downloadingOffer, setDownloadingOffer] = useState(false)
+  const [downloadingCert, setDownloadingCert] = useState(false)
+
+  const handleDownloadOfferLetter = async () => {
+    if (!workspace?.enrollmentId) return
+    setDownloadingOffer(true)
+    try {
+      const res = await api.get(ENDPOINTS.enrollments.offerLetter(workspace.enrollmentId), {
+        responseType: 'blob',
+      })
+      const blobUrl = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
+      const link = document.createElement('a')
+      link.href = blobUrl
+      link.download = `Nexa-Offer-Letter-${String(workspace.enrollmentId).slice(-6)}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(blobUrl)
+      toast.success('Offer Letter downloaded!')
+    } catch (err) {
+      toast.error(err.normalizedMessage || 'Could not download Offer Letter.')
+    } finally {
+      setDownloadingOffer(false)
+    }
+  }
+
+  const handleDownloadCertificate = async () => {
+    if (!workspace?.enrollmentId) return
+    setDownloadingCert(true)
+    try {
+      const res = await api.get(ENDPOINTS.enrollments.certificate(workspace.enrollmentId), {
+        responseType: 'blob',
+      })
+      const blobUrl = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
+      const link = document.createElement('a')
+      link.href = blobUrl
+      const safeCert = (workspace.certificate?.certId || String(workspace.enrollmentId).slice(-6)).replace(/[^a-zA-Z0-9_-]+/g, '-')
+      link.download = `Nexa-Certificate-${safeCert}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(blobUrl)
+      toast.success('Certificate downloaded!')
+    } catch (err) {
+      toast.error(err.normalizedMessage || 'Could not download Certificate.')
+    } finally {
+      setDownloadingCert(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -58,15 +107,37 @@ function StudentInternshipDetailPage() {
         >
           ← Back to My Internships
         </Link>
-        <span
-          className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${
-            workspace.certificateStatus === 'issued'
-              ? 'bg-emerald-50 text-emerald-700'
-              : 'bg-slate-100 text-slate-700'
-          }`}
-        >
-          {workspace.certificateStatus === 'issued' ? 'Certificate Issued' : 'Certificate Locked'}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {workspace.paymentVerified && (
+            <button
+              type="button"
+              disabled={downloadingOffer}
+              onClick={handleDownloadOfferLetter}
+              className="inline-flex items-center rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {downloadingOffer ? 'Preparing PDF...' : 'Download Offer Letter'}
+            </button>
+          )}
+          {workspace.certificateStatus === 'issued' && (
+            <button
+              type="button"
+              disabled={downloadingCert}
+              onClick={handleDownloadCertificate}
+              className="inline-flex items-center rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {downloadingCert ? 'Preparing PDF...' : 'Download Certificate'}
+            </button>
+          )}
+          <span
+            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${
+              workspace.certificateStatus === 'issued'
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-slate-100 text-slate-700'
+            }`}
+          >
+            {workspace.certificateStatus === 'issued' ? 'Certificate Issued' : 'Certificate Locked'}
+          </span>
+        </div>
       </div>
 
       {/* Single Internship Header */}

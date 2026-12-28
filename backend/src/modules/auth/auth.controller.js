@@ -10,7 +10,6 @@ import {
   changePassword,
   issueEmailVerification,
   loginUser,
-  loginWithGoogle,
   registerUser,
   requestPasswordReset,
   requestRecoveryOtp,
@@ -145,19 +144,6 @@ export const updateMyPassword = async (req, res, next) => {
 
 export const getCaptcha = (_req, res) => {
   return res.status(200).json(generateCaptchaChallenge());
-};
-
-export const googleAuth = async (req, res, next) => {
-  try {
-    const result = await loginWithGoogle(req.body?.idToken, {
-      ip: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
-    const csrfToken = setAuthCookies(res, result.token);
-    return res.status(200).json({ ...result, csrfToken });
-  } catch (error) {
-    return next(error);
-  }
 };
 
 export const requestOtp = async (req, res, next) => {

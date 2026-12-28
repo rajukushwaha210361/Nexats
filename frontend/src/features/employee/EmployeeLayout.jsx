@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { BRAND_SHORT_NAME } from '../../constants/brand'
 import { useAuth } from '../../context/useAuth'
+import ThemeToggle from '../../components/ThemeToggle'
 
 // Dynamic sidebar items — ONLY rendered when the employee holds the matching permission
 const EMPLOYEE_MENU = [
@@ -58,7 +59,9 @@ function EmployeeLayout() {
             </span>
             <span className="tracking-tight">{BRAND_SHORT_NAME} Staff</span>
           </Link>
-          <button
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <button
             type="button"
             onClick={() => setSidebarOpen(false)}
             aria-label="Close sidebar"
@@ -66,6 +69,7 @@ function EmployeeLayout() {
           >
             ✕
           </button>
+          </div>
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-4" aria-label="Employee sidebar navigation">

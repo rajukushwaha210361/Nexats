@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { BRAND_SHORT_NAME } from '../../constants/brand'
 import { useAuth } from '../../context/useAuth'
+import ThemeToggle from '../../components/ThemeToggle'
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Overview', end: true },
@@ -63,7 +64,9 @@ function AdminLayout() {
             </span>
             <span className="tracking-tight">{BRAND_SHORT_NAME} Admin</span>
           </Link>
-          <button
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <button
             type="button"
             onClick={() => setSidebarOpen(false)}
             aria-label="Close sidebar"
@@ -77,6 +80,7 @@ function AdminLayout() {
               />
             </svg>
           </button>
+          </div>
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-4" aria-label="Admin sidebar navigation">
