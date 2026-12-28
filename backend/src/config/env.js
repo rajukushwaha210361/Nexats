@@ -17,12 +17,20 @@ const parsePort = (value, fallback = 5000) => {
 };
 
 const parseCorsOrigins = (clientUrl, corsOrigin, frontendUrl) => {
-  const combined = [clientUrl, corsOrigin, frontendUrl].filter(Boolean).join(',');
+  const combined = [
+    clientUrl,
+    corsOrigin,
+    frontendUrl,
+    'https://nexats.in',
+    'https://www.nexats.in',
+  ]
+    .filter(Boolean)
+    .join(',');
   const list = combined
     .split(',')
     .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
-  if (list.length === 0) {
+  if (!list.includes('http://localhost:5173')) {
     list.push('http://localhost:5173');
   }
   return Array.from(new Set(list));
