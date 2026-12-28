@@ -54,9 +54,11 @@ function EmployeeLayout() {
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-800 px-5">
           <Link to="/employee" className="inline-flex items-center gap-2.5 font-bold">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-xs font-bold text-white">
-              E
-            </span>
+            <img
+              src="/logo.png"
+              alt={BRAND_SHORT_NAME}
+              className="h-8 w-8 rounded-lg bg-white object-contain p-0.5"
+            />
             <span className="tracking-tight">{BRAND_SHORT_NAME} Staff</span>
           </Link>
           <div className="flex items-center gap-2">

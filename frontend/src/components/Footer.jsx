@@ -58,16 +58,11 @@ function Footer() {
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <Link to="/" className="inline-flex items-center gap-2.5 font-bold text-slate-900">
-              {settings?.logoUrl ? (
-                <img src={settings.logoUrl} alt={shortName} className="h-8 w-8 rounded-lg object-cover" />
-              ) : (
-                <span
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white"
-                  aria-hidden="true"
-                >
-                  {shortName.charAt(0).toUpperCase()}
-                </span>
-              )}
+              <img
+                src={settings?.logoUrl || '/logo.png'}
+                alt={shortName}
+                className="h-8 w-8 rounded-lg bg-white object-contain p-0.5 shadow-xs"
+              />
               <span className="text-base tracking-tight">{shortName}</span>
             </Link>
             <p className="mt-3 text-sm leading-relaxed text-slate-600">{footerDesc}</p>

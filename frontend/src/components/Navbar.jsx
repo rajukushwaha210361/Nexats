@@ -63,16 +63,11 @@ function Navbar() {
           className="inline-flex items-center gap-2.5 font-bold text-slate-900"
           onClick={closeMenu}
         >
-          {settings?.logoUrl ? (
-            <img src={settings.logoUrl} alt={brandName} className="h-9 w-9 rounded-lg object-cover" />
-          ) : (
-            <span
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white shadow-sm"
-              aria-hidden="true"
-            >
-              {brandName.charAt(0).toUpperCase()}
-            </span>
-          )}
+          <img
+            src={settings?.logoUrl || '/logo.png'}
+            alt={brandName}
+            className="h-9 w-9 rounded-lg bg-white object-contain p-0.5 shadow-xs"
+          />
           <span className="text-lg tracking-tight">{brandName}</span>
         </Link>
 

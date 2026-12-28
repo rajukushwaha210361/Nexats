@@ -49,9 +49,11 @@ function UserLayout() {
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-5">
           <Link to="/" className="inline-flex items-center gap-2.5 font-bold text-slate-900">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white">
-              N
-            </span>
+            <img
+              src="/logo.png"
+              alt={BRAND_SHORT_NAME}
+              className="h-8 w-8 rounded-lg bg-white object-contain p-0.5 shadow-xs"
+            />
             <span className="tracking-tight">{BRAND_SHORT_NAME} Student</span>
           </Link>
           <div className="flex items-center gap-2">

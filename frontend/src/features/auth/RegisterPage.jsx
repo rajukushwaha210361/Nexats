@@ -74,6 +74,11 @@ function RegisterPage() {
   return (
     <section className="mx-auto max-w-md space-y-6">
       <div className="space-y-2 text-center">
+        <img
+          src="/logo.png"
+          alt={BRAND_SHORT_NAME}
+          className="mx-auto h-12 w-12 rounded-xl bg-white object-contain p-1 shadow-xs"
+        />
         <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
           Get Started
         </span>
