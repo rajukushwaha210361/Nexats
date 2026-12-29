@@ -134,6 +134,13 @@ function HomePage() {
 
   // UI state
   const [testimonialIndex, setTestimonialIndex] = useState(0)
+  const [isCarouselPaused, setIsCarouselPaused] = useState(false)
+  const [cardsPerView, setCardsPerView] = useState(() => {
+    if (typeof window === 'undefined') return 3
+    if (window.innerWidth >= 1024) return 3
+    if (window.innerWidth >= 768) return 2
+    return 1
+  })
   const [openFaqId, setOpenFaqId] = useState('faq-0')
   const [certQuery, setCertQuery] = useState('')
   const [certError, setCertError] = useState('')
@@ -225,23 +232,36 @@ function HomePage() {
     : DEFAULT_TESTIMONIALS
   const faqs = homeContent?.faqs?.length ? homeContent.faqs : DEFAULT_FAQS
 
-  const visibleTestimonials = useMemo(() => {
-    const total = testimonials.length
-    if (total === 0) return []
-    const count = Math.min(3, total)
-    const slice = []
-    for (let i = 0; i < count; i += 1) {
-      slice.push(testimonials[(testimonialIndex + i) % total])
+  useEffect(() => {
+    const updateCardsPerView = () => {
+      if (window.innerWidth >= 1024) setCardsPerView(3)
+      else if (window.innerWidth >= 768) setCardsPerView(2)
+      else setCardsPerView(1)
     }
-    return slice
-  }, [testimonials, testimonialIndex])
+    window.addEventListener('resize', updateCardsPerView)
+    return () => window.removeEventListener('resize', updateCardsPerView)
+  }, [])
+
+  const maxTestimonialIndex = Math.max(0, testimonials.length - cardsPerView)
+
+  useEffect(() => {
+    setTestimonialIndex((prev) => Math.min(prev, maxTestimonialIndex))
+  }, [maxTestimonialIndex])
+
+  useEffect(() => {
+    if (isCarouselPaused || maxTestimonialIndex <= 0) return undefined
+    const timer = window.setInterval(() => {
+      setTestimonialIndex((prev) => (prev >= maxTestimonialIndex ? 0 : prev + 1))
+    }, 3800)
+    return () => window.clearInterval(timer)
+  }, [isCarouselPaused, maxTestimonialIndex])
 
   const handlePrevTestimonial = () => {
-    setTestimonialIndex((prev) => (prev - 1 + testimonials.length) % testimonials.length)
+    setTestimonialIndex((prev) => (prev <= 0 ? maxTestimonialIndex : prev - 1))
   }
 
   const handleNextTestimonial = () => {
-    setTestimonialIndex((prev) => (prev + 1) % testimonials.length)
+    setTestimonialIndex((prev) => (prev >= maxTestimonialIndex ? 0 : prev + 1))
   }
 
   const handleQuickVerify = (e) => {
@@ -826,46 +846,63 @@ function HomePage() {
             </div>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {visibleTestimonials.map((item, idx) => (
-              <figure
-                key={`${item.id || item.name}-${idx}`}
-                className={`flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition hover:shadow-md ${
-                  idx === 2 ? 'md:hidden lg:flex' : ''
-                }`}
-              >
-                <div className="space-y-3">
-                  <StarRow count={item.rating} />
-                  <blockquote className="text-sm leading-relaxed text-slate-700">
-                    &ldquo;{item.message || item.quote}&rdquo;
-                  </blockquote>
+          <div
+            className="overflow-hidden"
+            onMouseEnter={() => setIsCarouselPaused(true)}
+            onMouseLeave={() => setIsCarouselPaused(false)}
+            onFocus={() => setIsCarouselPaused(true)}
+            onBlur={() => setIsCarouselPaused(false)}
+          >
+            <div
+              className="flex transition-transform duration-500 ease-out"
+              style={{
+                transform: `translateX(-${(testimonialIndex * 100) / cardsPerView}%)`,
+              }}
+            >
+              {testimonials.map((item, idx) => (
+                <div
+                  key={`${item.id || item.name}-${idx}`}
+                  className="w-full shrink-0 px-2.5 md:w-1/2 lg:w-1/3"
+                >
+                  <figure className="flex h-full flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition hover:shadow-md dark:border-slate-700 dark:bg-slate-900">
+                    <div className="space-y-3">
+                      <StarRow count={item.rating} />
+                      <blockquote className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                        &ldquo;{item.message || item.quote}&rdquo;
+                      </blockquote>
+                    </div>
+                    <figcaption className="mt-5 flex items-center gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300">
+                        {getInitials(item.name)}
+                      </span>
+                      <div>
+                        <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                          {item.name}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {[item.role, item.companyOrCollege].filter(Boolean).join(' • ')}
+                        </p>
+                      </div>
+                    </figcaption>
+                  </figure>
                 </div>
-                <figcaption className="mt-5 flex items-center gap-3 border-t border-slate-100 pt-4">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
-                    {getInitials(item.name)}
-                  </span>
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">{item.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {[item.role, item.companyOrCollege].filter(Boolean).join(' • ')}
-                    </p>
-                  </div>
-                </figcaption>
-              </figure>
-            ))}
+              ))}
+            </div>
           </div>
 
           {/* Pagination Dots */}
-          {testimonials.length > 1 && (
+          {maxTestimonialIndex > 0 && (
             <div className="flex justify-center gap-1.5" aria-label="Testimonial slides">
-              {testimonials.map((t, idx) => (
+              {Array.from({ length: maxTestimonialIndex + 1 }, (_, idx) => (
                 <button
-                  key={t.id || t.name || idx}
+                  key={idx}
                   type="button"
                   onClick={() => setTestimonialIndex(idx)}
-                  aria-label={`Show testimonial ${idx + 1}`}
+                  aria-label={`Show testimonial slide ${idx + 1}`}
                   className={`h-2 rounded-full transition-all ${
-                    idx === testimonialIndex ? 'w-6 bg-indigo-600' : 'w-2 bg-slate-300 hover:bg-slate-400'
+                    idx === testimonialIndex
+                      ? 'w-6 bg-indigo-600 dark:bg-indigo-400'
+                      : 'w-2 bg-slate-300 hover:bg-slate-400 dark:bg-slate-700 dark:hover:bg-slate-600'
                   }`}
                 />
               ))}

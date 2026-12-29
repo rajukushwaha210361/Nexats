@@ -77,7 +77,7 @@ function RegisterPage() {
         <img
           src="/logo.png"
           alt={BRAND_SHORT_NAME}
-          className="mx-auto h-12 w-12 rounded-xl bg-white object-contain p-1 shadow-xs"
+          className="mx-auto h-20 w-20 rounded-full bg-white object-contain p-1.5 shadow-sm"
         />
         <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
           Get Started

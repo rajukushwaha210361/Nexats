@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { BRAND_SHORT_NAME } from '../constants/brand'
+import { BRAND_NAME } from '../constants/brand'
 import { useAuth } from '../context/useAuth'
 import { useSite } from '../context/useSite'
 import ThemeToggle from './ThemeToggle'
@@ -19,7 +19,7 @@ function Navbar() {
   const { settings } = useSite()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
-  const brandName = settings?.shortName || BRAND_SHORT_NAME
+  const brandName = settings?.companyName || BRAND_NAME
   const announcement = settings?.announcementBar
 
   const closeMenu = () => setMenuOpen(false)
@@ -57,18 +57,20 @@ function Navbar() {
           )}
         </div>
       )}
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-20 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link
           to="/"
-          className="inline-flex items-center gap-2.5 font-bold text-slate-900"
+          className="inline-flex shrink-0 items-center gap-2.5 font-bold text-slate-900 dark:text-slate-100"
           onClick={closeMenu}
         >
           <img
             src={settings?.logoUrl || '/logo.png'}
             alt={brandName}
-            className="h-9 w-9 rounded-lg bg-white object-contain p-0.5 shadow-xs"
+            className="h-14 w-14 shrink-0 rounded-full bg-white object-contain p-1 shadow-xs sm:h-16 sm:w-16"
           />
-          <span className="text-lg tracking-tight">{brandName}</span>
+          <span className="whitespace-nowrap text-sm tracking-tight sm:text-base md:text-lg">
+            {brandName}
+          </span>
         </Link>
 
         <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main navigation">

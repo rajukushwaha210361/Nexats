@@ -61,7 +61,7 @@ function Footer() {
               <img
                 src={settings?.logoUrl || '/logo.png'}
                 alt={shortName}
-                className="h-8 w-8 rounded-lg bg-white object-contain p-0.5 shadow-xs"
+                className="h-16 w-16 shrink-0 rounded-full bg-white object-contain p-1 shadow-xs"
               />
               <span className="text-base tracking-tight">{shortName}</span>
             </Link>

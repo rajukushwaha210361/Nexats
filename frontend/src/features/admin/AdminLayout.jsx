@@ -62,7 +62,7 @@ function AdminLayout() {
             <img
               src="/logo.png"
               alt={BRAND_SHORT_NAME}
-              className="h-8 w-8 rounded-lg bg-white object-contain p-0.5"
+              className="h-12 w-12 shrink-0 rounded-full bg-white object-contain p-1"
             />
             <span className="tracking-tight">{BRAND_SHORT_NAME} Admin</span>
           </Link>
